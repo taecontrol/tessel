@@ -140,7 +140,7 @@ final class Workspaces {
     /// A render can be superseded before its hide is verified.
     private enum HideVerification {
         case unverified
-        case pending(work: any ScheduledWork, windows: Set<UInt32>)
+        case pending(any ScheduledWork)
         case verified
     }
     private var hideVerification = HideVerification.unverified
@@ -335,22 +335,21 @@ final class Workspaces {
     private func scheduleHideVerification(for windows: [UInt32]) {
         guard !windows.isEmpty else { return }
         switch hideVerification {
-        case .unverified:
-            let work = scheduler.main.after(milliseconds: 50) { [weak self] in self?.verifyHiding() }
-            hideVerification = .pending(work: work, windows: Set(windows))
-        case let .pending(work, pending):
-            hideVerification = .pending(work: work, windows: pending.union(windows))
-        case .verified:
-            break
+        case .unverified: break
+        case let .pending(work): work.cancel()
+        case .verified: return
         }
+        // Give the latest asynchronous Space move the full delay before checking membership.
+        hideVerification = .pending(scheduler.main.after(milliseconds: 50) { [weak self] in
+            self?.verifyHiding()
+        })
     }
 
     private func verifyHiding() {
-        guard status.enabled, !quitting, let closet, case let .pending(_, windows) = hideVerification else { return }
-        let candidates = windows.intersection(closeted)
-        if candidates.isEmpty {
+        guard status.enabled, !quitting, let closet, case .pending = hideVerification else { return }
+        if closeted.isEmpty {
             hideVerification = .unverified
-        } else if candidates.sorted().contains(where: { closet.contains($0) }) {
+        } else if closeted.sorted().contains(where: { closet.contains($0) }) {
             hideVerification = .verified
         } else {
             disable(reason: "SkyLight could not hide a window")
@@ -358,7 +357,7 @@ final class Workspaces {
     }
 
     private func resetHideVerification() {
-        if case let .pending(work, _) = hideVerification { work.cancel() }
+        if case let .pending(work) = hideVerification { work.cancel() }
         hideVerification = .unverified
     }
 
