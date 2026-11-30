@@ -137,6 +137,7 @@ final class Workspaces {
     private var unavailable: String?
     private var hotkeys: (any HotkeyRegistration)?
     private var closeted = Set<UInt32>()
+    private var hideVerified = false
     private var expectedFocus: UInt32?
     private var focusDecision: (any ScheduledWork)?
     /// The external selection a pending focus decision would follow.
@@ -307,6 +308,7 @@ final class Workspaces {
         status.railCount = 0
         closet?.stop(returning: entries.filter { $0.value.workspace != nil && $0.value.observation.record.state != .fullscreen }.map(\.key))
         closeted.removeAll()
+        hideVerified = false
         arrival.removeAll()
         layers.removeAll()
         desktopFocusObservation = nil
@@ -1559,8 +1561,9 @@ final class Workspaces {
         }
         let managed = Set(entries.keys.filter { entries[$0]?.workspace != nil && available($0) })
         let hide = managed.subtracting(show)
-        let newlyShown = show.intersection(closeted).union(show.subtracting(onScreen()))
-        let newlyHidden = hide.subtracting(closeted)
+        let visible = onScreen()
+        let newlyShown = show.intersection(closeted).union(show.subtracting(visible))
+        let newlyHidden = hide.subtracting(closeted).union(hide.intersection(visible))
         for id in show.sorted() {
             guard let frame = frames[id] else { continue }
             // Use the same one-point tolerance as width-limit learning. A
@@ -1734,10 +1737,20 @@ final class Workspaces {
             if underStage { self.finishStage() }
             self.publish()
             if changedBounds { self.render(focusing: self.focused, relayout: false, takeFocus: false) }
+            guard !hiddenRoots.isEmpty || !shownRoots.isEmpty else { return }
+            let visibleHides = visible.intersection(hiddenRoots)
             self.scheduler.main.after(milliseconds: 50) { [weak self] in
                 guard let self, self.transition == token, self.status.enabled else { return }
-                if !hide.intersection(self.onScreen()).isEmpty { self.disable(reason: "SkyLight could not hide a window") }
-                else { self.publish() }
+                if !self.hideVerified, !visibleHides.isEmpty {
+                    // One successful hide confirms SkyLight works for this session.
+                    // An app can bring another hidden window back on screen.
+                    if visibleHides.isSubset(of: self.onScreen()) {
+                        self.disable(reason: "SkyLight could not hide a window")
+                        return
+                    }
+                    self.hideVerified = true
+                }
+                self.publish()
             }
         }
         func finishFocus() {
