@@ -13,6 +13,10 @@ final class WindowCloset {
     func show(_ windows: [UInt32]) { if !windows.isEmpty { mechanics.show(windows.sorted()) } }
     func stop(returning windows: [UInt32]) { mechanics.stop(returning: windows.sorted()) }
 
+    func contains(_ window: UInt32) -> Bool {
+        mechanics.memberships(window, scope: .all).contains(mechanics.closetSpace)
+    }
+
     /// Ordinary memberships omit hidden Spaces. Wide memberships distinguish a
     /// surviving closet from an orphan without exposing private Space IDs.
     func recover(_ windows: [UInt32], offscreen: Set<UInt32>) {

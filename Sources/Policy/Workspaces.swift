@@ -137,6 +137,13 @@ final class Workspaces {
     private var unavailable: String?
     private var hotkeys: (any HotkeyRegistration)?
     private var closeted = Set<UInt32>()
+    /// A render can be superseded before its hide is verified.
+    private enum HideVerification {
+        case unverified
+        case pending(any ScheduledWork)
+        case verified
+    }
+    private var hideVerification = HideVerification.unverified
     private var expectedFocus: UInt32?
     private var focusDecision: (any ScheduledWork)?
     /// The external selection a pending focus decision would follow.
@@ -262,6 +269,7 @@ final class Workspaces {
         transition += 1
         decisions += 1
         cancelFocusDecision()
+        resetHideVerification()
         catalog?.cancelPresentations()
         expectedPositions.cancelQueued()
         placementToken = nil
@@ -292,6 +300,7 @@ final class Workspaces {
         transition += 1
         decisions += 1
         cancelFocusDecision()
+        resetHideVerification()
         catalog?.cancelPresentations()
         expectedPositions.cancelQueued()
         placementToken = nil
@@ -321,6 +330,35 @@ final class Workspaces {
         publish()
         if reason == "quit" { journal.finish() }
         scheduler.main.after(milliseconds: 30) { [weak self] in self?.publish() }
+    }
+
+    private func scheduleHideVerification(for windows: [UInt32]) {
+        guard !windows.isEmpty else { return }
+        switch hideVerification {
+        case .unverified: break
+        case let .pending(work): work.cancel()
+        case .verified: return
+        }
+        // Give the latest asynchronous Space move the full delay before checking membership.
+        hideVerification = .pending(scheduler.main.after(milliseconds: 50) { [weak self] in
+            self?.verifyHiding()
+        })
+    }
+
+    private func verifyHiding() {
+        guard status.enabled, !quitting, let closet, case .pending = hideVerification else { return }
+        if closeted.isEmpty {
+            hideVerification = .unverified
+        } else if closeted.sorted().contains(where: { closet.contains($0) }) {
+            hideVerification = .verified
+        } else {
+            disable(reason: "SkyLight could not hide a window")
+        }
+    }
+
+    private func resetHideVerification() {
+        if case let .pending(work) = hideVerification { work.cancel() }
+        hideVerification = .unverified
     }
 
     func update(pid: Int32, observations: [WindowObservation], focused rawFocus: UInt32?, frontmost: Bool,
@@ -1559,8 +1597,9 @@ final class Workspaces {
         }
         let managed = Set(entries.keys.filter { entries[$0]?.workspace != nil && available($0) })
         let hide = managed.subtracting(show)
-        let newlyShown = show.intersection(closeted).union(show.subtracting(onScreen()))
-        let newlyHidden = hide.subtracting(closeted)
+        let visible = onScreen()
+        let newlyShown = show.intersection(closeted).union(show.subtracting(visible))
+        let newlyHidden = hide.subtracting(closeted).union(hide.intersection(visible))
         for id in show.sorted() {
             guard let frame = frames[id] else { continue }
             // Use the same one-point tolerance as width-limit learning. A
@@ -1719,6 +1758,7 @@ final class Workspaces {
             }.sorted()
             closet.hide(safe)
             self.closeted.formUnion(safe)
+            self.scheduleHideVerification(for: safe)
             remainingHides.subtract(safe)
             if finishFailed() { return }
             guard failedPlacements.isEmpty, geometryReady, remainingHides.isEmpty, pendingShows.isEmpty else {
@@ -1734,10 +1774,10 @@ final class Workspaces {
             if underStage { self.finishStage() }
             self.publish()
             if changedBounds { self.render(focusing: self.focused, relayout: false, takeFocus: false) }
+            guard !hiddenRoots.isEmpty || !shownRoots.isEmpty, self.transition == token else { return }
             self.scheduler.main.after(milliseconds: 50) { [weak self] in
                 guard let self, self.transition == token, self.status.enabled else { return }
-                if !hide.intersection(self.onScreen()).isEmpty { self.disable(reason: "SkyLight could not hide a window") }
-                else { self.publish() }
+                self.publish()
             }
         }
         func finishFocus() {
