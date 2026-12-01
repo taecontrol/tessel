@@ -1360,7 +1360,12 @@ final class Workspaces {
         }
         guard let stage, !instant, duration > 0, let previous = carouselPresentation,
               previous.workspace == status.active, let screen = screens.primaryScreen else {
-            renderCarouselInstant(focusing: selection, activateDesktop: activateDesktop, takeFocus: takeFocus, keepFocusDecision: keepFocusDecision)
+            // A wall places nothing new. Without motion there is no recoil
+            // to show: a placement still under way finishes undisturbed, and
+            // a finished or failed one is placed again, retrying its handoff.
+            if bounce == nil || placementToken == nil {
+                renderCarouselInstant(focusing: selection, activateDesktop: activateDesktop, takeFocus: takeFocus, keepFocusDecision: keepFocusDecision)
+            }
             return
         }
         let bounds = CGRect(x: screen.frame.minX, y: 0, width: screen.frame.width, height: screen.frame.height)
