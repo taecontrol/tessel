@@ -1357,12 +1357,15 @@ final class Workspaces {
             if staging == nil { bounceStage(bounce, frames: previous.frames, bounds: bounds, duration: duration) }
             return
         }
+        // Target the selection that placement beneath the stage will use.
+        if let selection, available(selection) { carousel.select(selection) }
         let target = carousel.frames(status.active, area: area)
         let rail = carousel.current(status.active)?.identity, index = carousel.workspaces[status.active]?.current ?? 0
         // A focus follow-up can arrive before an instant correction finishes.
         // Pending corrections need no motion, but unfinished layout placements
-        // still move under the stage even when their targets are unchanged.
-        if staging == nil, previous.frames == target, previous.rail == rail, expectedPositions.areCorrections(previous.pending) {
+        // still move under the stage even when the visible targets are unchanged.
+        if staging == nil, previous.rail == rail, expectedPositions.areCorrections(previous.pending),
+           previous.frames.filter({ Self.onScreen($0.value, bounds) }) == target.filter({ Self.onScreen($0.value, bounds) }) {
             renderCarouselInstant(focusing: selection, activateDesktop: activateDesktop, takeFocus: takeFocus, keepFocusDecision: keepFocusDecision)
             return
         }
@@ -1398,9 +1401,11 @@ final class Workspaces {
         // A window that left the rail goes with the leaving sheet; a closed
         // one loses its stand-in.
         for (id, rect) in stagingNow.rects where target[id] == nil && available(id) && !floating(id) { to[id] = rect.offsetBy(dx: 0, dy: -shift) }
-        // A window new to the rail starts where it opened.
+        // Only visible arrivals can start from their observed frame.
         for (id, rect) in target where stagingNow.rects[id] == nil {
-            let opened = entries[id].map(\.observation.frame).flatMap { Self.onScreen($0, bounds) ? $0 : nil }
+            let opened = entries[id].map(\.observation.frame).flatMap {
+                !closeted.contains(id) && Self.onScreen($0, bounds) ? $0 : nil
+            }
             entering[id] = vertical ? rect.offsetBy(dx: 0, dy: shift) : previous.frames[id] ?? opened ?? rect
         }
         let starts = stagingNow.rects.merging(entering) { current, _ in current }
