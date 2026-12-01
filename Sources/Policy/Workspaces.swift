@@ -1337,11 +1337,14 @@ final class Workspaces {
     /// The stage shares level 3 with a window its app keeps above all others,
     /// so it would cover one that is on screen. While one is, a motion that
     /// would start, or retarget, places the windows at once instead.
+    private var stageCoversNothing: Bool {
+        let keptAbove = entries.compactMap { $0.value.observation.keptAbove ? $0.key : nil }
+        return keptAbove.isEmpty || onScreen().isDisjoint(with: keptAbove)
+    }
+
     private var startingMotionDuration: Int {
         let duration = motionDuration
-        let keptAbove = entries.filter { $0.value.observation.keptAbove }.keys
-        guard duration > 0, !keptAbove.isEmpty else { return duration }
-        return onScreen().isDisjoint(with: keptAbove) ? duration : 0
+        return duration > 0 && stageCoversNothing ? duration : 0
     }
 
     /// Animated carousel changes run on the stage: captures of the windows that
