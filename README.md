@@ -106,8 +106,10 @@ Option+L focuses the next window to the right that is fully on screen. When
 no fully visible window is left in that direction, the rail scrolls until the
 next window's edge lines up with the edge of the screen. Keep pressing to work
 through the rail. At the end of the rail, the rail bounces to show there's
-nothing further, and focus stays where it is. Rails don't wrap around to the
-other end. Option+H works the same way to the left.
+nothing further, and focus stays where it is. When rail changes don't
+animate, the rail doesn't bounce. Instead, if a window hasn't yet reached its
+place or taken focus after an earlier key, the key tries that again. Rails
+don't wrap around to the other end. Option+H works the same way to the left.
 
 Each rail remembers where it was scrolled and which window had focus, so
 going to another rail and back returns you to the same place.

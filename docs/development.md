@@ -533,8 +533,10 @@ Height-constrained windows stay tiled at the top, with an explanatory reason.
 Option+H/L (`focus left|right`) first selects the nearest complete window in
 that direction. Otherwise it advances one stop: a window edge meeting the
 same side of the area, clamped to the strip's ends. Focus waits for a complete
-window. At an end, another press bounces: no window changes width or position.
-Navigation and swaps never wrap.
+window. At an end, another press bounces, and on a settled rail no window
+changes width or position. Without motion it places the rail again at once
+instead, which retries a placement or focus change an earlier key left
+unfinished. Navigation and swaps never wrap.
 
 Option+K/J (`focus up|down`) selects the adjacent rail. Each rail remembers its
 stop and focus. Option+Shift+H/L (`move left|right`) swaps neighboring
