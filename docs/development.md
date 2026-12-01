@@ -1016,10 +1016,11 @@ The catalog reuses the native tab and sheet walk and reads scroll area
 contents only when the rest of the window qualifies. Progress inspection reads
 roles and child relationships. The catalog watches for indicator removal, so
 changes to an indicator's value cause no reads. If an app removes its indicator
-and shows work content, the next complete snapshot tiles the window. A window
-joining a rail for the first time gets the full arrival width. An incomplete
-read keeps the last complete snapshot. If an app hides its indicator without
-sending a notification, the next window event triggers reclassification.
+and shows work content, the next complete snapshot tiles the window. When
+Tessel automatically reclassifies a float as tiled, it uses the full arrival
+width if the window has never been on a rail. An incomplete read keeps the last
+complete snapshot. If an app hides its indicator without sending a
+notification, the next window event triggers reclassification.
 
 The pin-only #19 E9/E10 scenarios and E11 capture are retired by #38. Surviving
 raise-pass and deferred-activation scenarios now use the shown layer and are

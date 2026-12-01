@@ -594,7 +594,8 @@ private final class AppWindows: @unchecked Sendable {
         do {
             let role = try value(element, .role)?.string ?? ""
             if depth > 0, role == "AXSheet" { sheets.append(element); return 0 }
-            if scansProgress, progress.visit(element, role: role, depth: depth), role == "AXScrollArea" {
+            let scansChildren = scansProgress && progress.visit(element, role: role, depth: depth)
+            if scansChildren, role == "AXScrollArea" {
                 progress.scrollAreas.append((element, depth))
             }
             if role == "AXTabGroup" {
@@ -610,9 +611,9 @@ private final class AppWindows: @unchecked Sendable {
             }
             guard !Self.chromeLeaves.contains(role) else { return 0 }
             let children = try value(element, .children)?.elements ?? []
-            // Keep looking for native tabs and sheets inside buttons. Their
-            // internals do not count toward progress or its traversal limits.
-            let scansChildren = scansProgress && role != "AXButton"
+            // The tab and sheet walk still reads descendants of progress
+            // leaves. Those visits count only toward the shared chrome node
+            // limit. If it cuts off a later progress branch, the scan fails closed.
             let remaining = Self.chromeNodeLimit - visited
             if scansChildren && children.count > remaining { progress.eligible = false }
             var count = 0
