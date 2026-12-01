@@ -1004,6 +1004,23 @@ fullscreen remains detected through `AXFullScreen`, including a transient
 `AXUnknown` fullscreen root. The catalog reads CG levels only for the IDs it
 inspects, alongside their other facts.
 
+A resizable standard window can float with reason `progress window` if it
+is a root with no more than one native tab. The catalog must find an
+`AXProgressIndicator` or `AXBusyIndicator`. The other recognized roles are
+static text, images, buttons, scroll bars, groups and scroll areas. The progress
+scan skips attached sheets and the contents of buttons. A work control or a
+truncated scan keeps the window tiled. The scan counts the window as its first
+level and allows up to five levels and 64 nodes.
+
+The catalog reuses the native tab and sheet walk and reads scroll area
+contents only when the rest of the window qualifies. Progress inspection reads
+roles and child relationships. The catalog watches for indicator removal, so
+changes to an indicator's value cause no reads. If an app removes its indicator
+and shows work content, the next complete snapshot tiles the window. A window
+joining a rail for the first time gets the full arrival width. An incomplete
+read keeps the last complete snapshot. If an app hides its indicator without
+sending a notification, the next window event triggers reclassification.
+
 The pin-only #19 E9/E10 scenarios and E11 capture are retired by #38. Surviving
 raise-pass and deferred-activation scenarios now use the shown layer and are
 tagged #38 E6. The hidden-float capture case is #38 E4. E30 no longer contains

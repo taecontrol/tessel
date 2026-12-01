@@ -439,7 +439,11 @@ final class Workspaces {
             }
 
             if railTile(id) {
-                if carousel.location(id) == nil { addCarouselTile(id, initial: firstSnapshot && initialApplications.contains(pid) && old == nil, restoring: old != nil); needsRender = true }
+                if carousel.location(id) == nil {
+                    let restoring = old.map { $0.observation.record.state != .floats || carousel.tile(id) != nil } ?? false
+                    addCarouselTile(id, initial: firstSnapshot && initialApplications.contains(pid) && old == nil, restoring: restoring)
+                    needsRender = true
+                }
                 else if let old, !pointerHeld, !pointerReconciling, pointerFrames[id] == nil, !carouselSizing.contains(id), !closeted.contains(id),
                         abs(old.observation.frame.width - observation.frame.width) > 1 || abs(old.observation.frame.height - observation.frame.height) > 1 {
                     // AX/AppKit can publish a late redraw after a successful
@@ -470,6 +474,11 @@ final class Workspaces {
             }
         }
         guard status.enabled else { publish(); return }
+        let departedLayers = Set<Int>(previous.compactMap { id, entry in
+            guard entry.observation.parent == nil, entry.observation.record.state == .floats, !floating(id) else { return nil }
+            return entry.workspace
+        })
+        for workspace in departedLayers.sorted() { reconcileLayer(in: workspace) }
         if pointerHeld || pointerReconciling || previous.keys.contains(where: { pointerFrames[$0] != nil }) {
             pointerNeedsRender = pointerNeedsRender || needsRender || resizedRail || changedTiling || !hiddenReplacements.isEmpty
             publish()
@@ -936,8 +945,7 @@ final class Workspaces {
     }
 
     private func recoverUnavailableFocus(_ previous: UInt32?) {
-        if case .single(let id) = layer.entry, !floating(id) { layer.entry = .rails }
-        if floatingOrder(in: status.active).isEmpty { layer = FloatingLayer() }
+        reconcileLayer(in: status.active)
         if let previous, let state = entries[previous]?.observation.record.state,
            state == .minimized || state == .hidden, !layer.focused {
             focused = entries.keys.filter { entries[$0]?.workspace == status.active && railTile($0) }
