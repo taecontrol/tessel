@@ -598,10 +598,7 @@ resize crossfades the stand-in to a new capture once the app accepts the
 size. An accepted size the app chose is learned as before and retargets the
 strip. A rail change slides the leaving and entering rails as one sheet, one
 rail height apart. A wall bounce moves the stand-ins away from the wall and
-back, 70 ms each way, and moves no real window. Without motion, a wall key
-places nothing while an earlier placement is still under way, so that placement
-and its focus request finish. Once none is under way, a wall key places the
-layout again, which retries a failed handoff.
+back, 70 ms each way, and moves no real window.
 
 The stage shares level 3 with a window its app keeps above all others, so it
 would cover one on screen. A motion that would start or retarget while the
@@ -612,9 +609,10 @@ consults no window list for this. Without Screen Recording, the session's one
 request waits for a change this rule would let animate. A window the catalog
 has not read yet does not suspend motion, and a window that appears during a
 running motion can stay covered until that motion ends. Other ignored windows
-at level 3 can still be covered. `status` keeps reporting the configured motion. A stage below level 3 would keep motion during a call, but a
-managed floating panel moved onto a rail keeps its level and would sit above
-its own stand-in.
+at level 3 can still be covered. `status` keeps reporting the configured
+motion. A stage below level 3 would keep motion during a call, but a managed
+floating panel moved onto a rail keeps its level and would sit above its own
+stand-in.
 
 A pointer press or native fullscreen entry clears the stage at once. Duration
 zero and Reduce Motion also clear an animation already in flight and place its
