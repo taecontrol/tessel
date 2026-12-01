@@ -21,7 +21,7 @@ final class FixtureContracts: NSObject {
     private var chromeDescendant: AXUIElement?
     private var observer: AXObserver?
     private var observedPID: pid_t = 0
-    /// The window handle a `watch` registered, compared with each notified element.
+    /// The element a watch registered, compared with each notified element.
     private var watched: AXUIElement?
     private var events: [[String: Any]] = []
     /// Each event's notified element, matched against retained handles when read.
@@ -224,6 +224,9 @@ final class FixtureContracts: NSObject {
             return ["readError": owner.error.rawValue, "window": describe(window)]
         case "chrome", "publication", "activateAX":
             return try scenario(operation, command, application: application, pid: pid)
+        case "progressRoles":
+            let window = try retained(command, pid: pid)
+            return ["progressRolePaths": rolePaths(from: window).map(\.roles)]
         case "retained":
             let window = try retained(command, pid: pid)
             return ["window": describe(window)]
@@ -298,6 +301,12 @@ final class FixtureContracts: NSObject {
             stopObserving()
             observedPID = pid
             watched = command["id"] == nil ? nil : try retained(command, pid: pid)
+            if let role = command["descendantRole"] as? String {
+                guard let root = watched, let target = rolePaths(from: root).first(where: {
+                    $0.roles.count > 1 && $0.roles.last == role
+                }) else { throw FixtureContractError("no fixture descendant has role \(role)") }
+                watched = target.element
+            }
             var created: AXObserver?
             let status = AXObserverCreate(pid, { _, element, name, context in
                 guard let context else { return }
@@ -400,7 +409,7 @@ final class FixtureContracts: NSObject {
         if command["id"] == nil { target = application }
         else {
             let original = try retained(command, pid: pid)
-            if command["operation"] as? String == "watch" { target = original }
+            if command["operation"] as? String == "watch" { target = watched ?? original }
             else {
                 guard let equal = (read(application, kAXWindowsAttribute).value as? [AXUIElement])?.first(where: { CFEqual($0, original) }) else {
                     throw FixtureContractError("the registered fixture window is no longer listed")
@@ -413,6 +422,22 @@ final class FixtureContracts: NSObject {
                 : AXObserverAddNotification(observer, target, name as CFString, Unmanaged.passUnretained(self).toOpaque()).rawValue
         }
         return ["results": results]
+    }
+
+    private func rolePaths(from window: AXUIElement) -> [(element: AXUIElement, roles: [String])] {
+        var paths: [(element: AXUIElement, roles: [String])] = []
+        func visit(_ element: AXUIElement, ancestors: [String]) {
+            guard ancestors.count < 8, paths.count < 128 else { return }
+            AXUIElementSetMessagingTimeout(element, FixtureProbe.observationTimeout)
+            guard let role = read(element, kAXRoleAttribute).value as? String else { return }
+            let path = ancestors + [role]
+            paths.append((element, path))
+            for child in (read(element, kAXChildrenAttribute).value as? [AXUIElement] ?? []).prefix(128) {
+                visit(child, ancestors: path)
+            }
+        }
+        visit(window, ancestors: [])
+        return paths
     }
 
     private func stopObserving() {

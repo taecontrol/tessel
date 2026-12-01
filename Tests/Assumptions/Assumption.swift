@@ -13,6 +13,7 @@ package enum Assumption: String, CaseIterable, Sendable {
     case transientWindowLists = "transient-window-lists"
     case closedWindowHandles = "closed-window-handles"
     case staleChromeDescendant = "stale-chrome-descendant"
+    case progressWindowChrome = "progress-window-chrome"
     case minimizeRestore = "minimize-restore"
     case nativeFullscreen = "native-fullscreen"
     case nativeTabIdentity = "native-tab-identity"
@@ -90,6 +91,8 @@ package enum Assumption: String, CaseIterable, Sendable {
         case .transientWindowLists: "AXWindows may omit handles, expose zero IDs, fail or change during transitions, including a temporary nonresizable display-sized AXUnknown root with AXFullScreen false and creation/destruction notifications during native fullscreen."
         case .closedWindowHandles: "On macOS 27, a closed AppKit window's retained AX handle returns illegalArgument with CG ID 0, while attribute reads return invalidUIElement, even when the NSWindow is retained."
         case .staleChromeDescendant: "Removing a subview invalidates its cached AX element while its replacement and the window root remain valid, with the same window ID."
+        case .progressWindowChrome:
+            "A resizable AppKit progress window exposes AXStandardWindow with settable AXSize. Its AXScrollArea contains AXScrollBar and AXBusyIndicator or AXProgressIndicator, according to whether progress is indeterminate or determinate. Removing the indicator posts AXUIElementDestroyed on its retained element. An NSTextView exposes AXTextArea."
         case .minimizeRestore: "Minimize and restore change AX and CG state, with notifications after the Dock operation and a selectable successor."
         case .nativeFullscreen: "A native fullscreen window occupies a separate Space and leaves ordinary desktop visibility until exit; entry emits AXWindowResized."
         case .nativeTabIdentity: "Native tabs share a frame and retain their AX bar identity across selected roots, while minimized tabs are listed separately."

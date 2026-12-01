@@ -1055,7 +1055,7 @@ deterministic policy layer and are not tagged in these files:
 | Rail scroll and elevator | #57 E18; otherwise wiring regression |
 | Popup | Wiring check that a window shown from the closet stays on screen, only in the active Space, while its app's native menu is open |
 | Carousel rail change | #26 E15 |
-| Floating layer | #19 E29 |
+| Floating layer | #19 E29; #80 E9 |
 | Reduce Motion | Wiring check that Reduce Motion makes a carousel move instant (E18 belongs to P) |
 | Reload | File watcher wiring for save, atomic replace, chmod and delete |
 | Crash, quit and unavailable mechanics | #2 E28, E29, E34 |
@@ -1245,7 +1245,7 @@ screenshot of a real machine is committed.
 
 ## Acceptance example layers (#24)
 
-This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69 and #75.
+This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69, #75 and #80.
 Its format is exactly `Example | Layer`, one literal ID per row, with no
 description in either cell. Numbered IDs use `#1 E9`; unnumbered IDs use
 `#1 U-cli-args`. P means deterministic policy, J journey, L latency,
@@ -1625,6 +1625,15 @@ counters. E6 tags the existing three resource scenes with unchanged budgets.
 | #69 E4 | C |
 | #75 E1 | P |
 | #75 E2 | P |
+| #80 E1 | P |
+| #80 E2 | P |
+| #80 E3 | P |
+| #80 E4 | P |
+| #80 E5 | P |
+| #80 E6 | P |
+| #80 E7 | P |
+| #80 E8 | C |
+| #80 E9 | J |
 <!-- Pending capture: #33 E20 -->
 <!-- Pending capture: #36 E8 -->
 <!-- Pending capture: #59 E8 -->

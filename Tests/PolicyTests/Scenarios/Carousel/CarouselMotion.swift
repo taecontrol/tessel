@@ -8,6 +8,93 @@ import Testing
 /// Animated carousel changes run on the stage: captures move in tessel's
 /// overlay while each real window is placed once underneath.
 @Suite @MainActor struct CarouselMotion {
+    enum ProgressMotionScene: String, CaseIterable, Sendable {
+        case hiddenFullWidth, hiddenHalfWidth, focused
+    }
+
+    @Test("reclassifying a progress float to tiled under default motion aligns the stage with the kept selection",
+          arguments: ProgressMotionScene.allCases)
+    func progressReclassificationMotion(_ scene: ProgressMotionScene) {
+        requireCarousel(Scenario.run("progress reclassification with default motion (\(scene.rawValue))") { s in
+            let mac = s.mac
+            mac.setScreen(ScreenGeometry(frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+                                         visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1084)))
+            let area = CGRect(x: 10, y: 43, width: 1708, height: 1064)
+            let railApp = mac.launch(), app = mac.launch()
+            var tileFrame = area
+            if scene == .hiddenHalfWidth { tileFrame.size.width = 849 }
+            let tile = railApp.open(WindowSpec(frame: tileFrame, positionAcceptance: .screenEdges))
+            let tessel = s.startTessel()
+            s.settle()
+            s.expect("the default animation lasts 250 ms", tessel.status.motion == "on" && tessel.status.animationDuration == 250)
+            s.expect("the original tile is focused at its requested width",
+                     mac.focusedWindow == tile && mac.frame(tile) == tileFrame
+                     && tessel.windows.first { $0.id == tile }?.rail == 1)
+
+            let small = CGRect(x: 18, y: 90, width: 404, height: 180)
+            let progress = app.open(WindowSpec(frame: small, positionAcceptance: .screenEdges), background: true)
+            app.setProgressTree([.init(1, "AXScrollArea", [.init(2, "AXBusyIndicator")])], in: progress)
+            s.settle()
+            FoundationProof.row(progress, in: tessel, state: .floats, reason: "progress window", scenario: s)
+            s.expect("the progress float takes focus at its native size", mac.focusedWindow == progress && mac.frame(progress) == small)
+            if scene != .focused {
+                tessel.pressKey("alt-z")
+                s.settle()
+                s.expect("Option+Z closets the float with its original frame and restores the tile's focus",
+                         mac.isInCloset(progress) && mac.frame(progress) == small && mac.focusedWindow == tile)
+            }
+
+            mac.clearMotionHistory()
+            mac.beginPresentationTrace()
+            app.setProgressTree([.init(1, "AXScrollArea", [.init(3, "AXTextArea")])], in: progress,
+                                notifying: .destroyed, descendant: 2)
+            s.settle()
+            let row = tessel.windows.first { $0.id == progress }
+            s.expect("the finished window joins rail 1 in slot 2", row?.state == .tiled && row?.rail == 1 && row?.slot == 2)
+            s.expect("the floating layer is hidden", tessel.status.layer?.state == "hidden")
+            if scene != .focused {
+                s.expect("the focused tile stays visible and stationary",
+                         mac.focusedWindow == tile && mac.isVisible(tile) && mac.frame(tile) == tileFrame
+                         && mac.presentationStates.allSatisfy { $0.frames[tile] == tileFrame })
+            }
+            let shows = mac.stageEvents.compactMap { event in
+                if case .show(let frames) = event.kind { (event.at, frames) } else { nil as (Int, [UInt32: CGRect])? }
+            }
+            let moves = mac.stageEvents.compactMap { event in
+                if case .move(let frames, let duration) = event.kind { (frames, duration) } else { nil as ([UInt32: CGRect], Int)? }
+            }
+            let writes = mac.geometryWrites.filter { $0.window == progress }
+            switch scene {
+            case .hiddenFullWidth:
+                s.expect("an off-screen arrival requests zero captures and opens no stage",
+                         mac.stageCaptureRequests.isEmpty && mac.stageEvents.isEmpty)
+                s.expect("the finished window stays closeted without geometry writes", mac.isInCloset(progress) && writes.isEmpty)
+            case .hiddenHalfWidth:
+                let destination = area.offsetBy(dx: 859, dy: 0)
+                s.expect("the stage keeps the half-width tile at the same frame during its 250 ms move",
+                         shows.count == 1 && shows.first?.1[tile] == tileFrame
+                         && moves.count == 1 && moves.first?.1 == 250 && moves.first?.0[tile] == tileFrame)
+                s.expect("the right-clipped stand-in starts and ends at x=869",
+                         shows.first?.1[progress] == destination && moves.first?.0[progress] == destination)
+                s.expect("the real window appears at the same right-clipped frame",
+                         mac.isVisible(progress) && mac.frame(progress) == destination
+                         && mac.presentationStates.compactMap { $0.frames[progress] }.allSatisfy { $0 == destination })
+            case .focused:
+                s.expect("the focused window animates from its float frame to full arrival width over 250 ms",
+                         shows.count == 1 && shows.first?.1[progress] == small
+                         && moves.count == 1 && moves.first?.1 == 250 && moves.first?.0[progress] == area)
+                let shown = shows.first?.0 ?? Int.max
+                let revealed = mac.stageEvents.first { $0.kind == .revealed }?.at ?? -1
+                s.expect("the stage covers the real resize and placement before reveal",
+                         writes.contains { $0.attribute == .size && $0.accepted.size == area.size }
+                         && writes.allSatisfy { $0.at >= shown && $0.at < revealed }
+                         && mac.stageEvents.last?.kind == .clear)
+                s.expect("the window remains focused at the full-width arrival frame",
+                         mac.focusedWindow == progress && mac.servedFrame(progress) == area && mac.isInCloset(tile))
+            }
+        })
+    }
+
     @Test("a native tab selection during motion publishes its successor")
     func nativeTabChangeDuringMotionFinishesEnumeration() {
         requireCarousel(Scenario.run("native tab selection during motion") { s in
