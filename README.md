@@ -106,8 +106,10 @@ Option+L focuses the next window to the right that is fully on screen. When
 no fully visible window is left in that direction, the rail scrolls until the
 next window's edge lines up with the edge of the screen. Keep pressing to work
 through the rail. At the end of the rail, the rail bounces to show there's
-nothing further, and focus stays where it is. Rails don't wrap around to the
-other end. Option+H works the same way to the left.
+nothing further, and focus stays where it is. When rail changes don't
+animate, the rail doesn't bounce. Instead, if a window hasn't yet reached its
+place or taken focus after an earlier key, the key tries that again. Rails
+don't wrap around to the other end. Option+H works the same way to the left.
 
 Each rail remembers where it was scrolled and which window had focus, so
 going to another rail and back returns you to the same place.
@@ -165,6 +167,10 @@ keeps the new width when you let go, and restores the rail's height.
 - Windows dedicated to showing progress float, including Finder file copies
   and Archive Utility. They take focus without moving the rail. If a progress
   window opens alone in the floating layer, closing it returns focus to the rail.
+- A standard window its app keeps above all others, such as the camera window
+  Google Meet opens in Chrome while you present, is ignored. It stays where and
+  how its app shows it, on every workspace, even if it can't be resized or
+  shows progress. Floating panels at the same level still float.
 - Everything else, such as menus, popovers, notifications, desktop
   widgets, and panels that never activate their app, is ignored.
   Tessel doesn't move or focus it.
@@ -227,7 +233,14 @@ The commands you can bind are:
 - `toggle float`, the Option+F command
 
 Animations also turn off when you turn on Reduce Motion in macOS. Switching
-or sending to another workspace never animates.
+or sending to another workspace never animates. While a standard window its
+app keeps above all others is on screen, such as Meet's camera window, rail
+changes move windows at once instead of animating, so the animation doesn't
+draw over that window. Animations come back when the window closes or its app
+hides it. Tessel usually identifies such a window within a fraction of a
+second of it appearing. An animation that starts before then, or that was
+already running when the window appeared, can still draw over the window until
+that animation ends.
 
 Settings under `[experiments]` turn on features that are still being tried.
 Each one may be kept and turned on for everyone, or removed. Older versions

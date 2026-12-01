@@ -10,6 +10,9 @@ struct WindowObservation: Sendable {
     let parent: UInt32?
     var resizable = true
     var replaces: UInt32? = nil
+    /// Ignored because its app keeps it above all others, at the level the
+    /// motion stage uses.
+    var keptAbove = false
 }
 
 enum CatalogChange: Sendable, Equatable { case snapshot, activation, focus, restored }
@@ -156,6 +159,14 @@ private struct WindowFacts {
     // Layer 3 holds apps' own floating utility panels, inspectors and palettes.
     static let managedWindowLevels: Set<Int> = [0, 3]
 
+    /// A standard window at the floating level is one its app keeps above all
+    /// others, such as a browser's picture-in-picture window. The floating
+    /// layer would hide it whenever a tile takes focus, so Tessel leaves it
+    /// where and how its app shows it.
+    static func keptAbove(level: Int, subrole: String) -> Bool {
+        level == 3 && subrole == "AXStandardWindow"
+    }
+
     let id: UInt32
     let minimized: Bool
     var fullscreen: Bool
@@ -179,6 +190,7 @@ private struct WindowFacts {
         // AXFullScreen remains authoritative while a native transition exposes
         // a temporary root with an unknown subrole.
         else if fullscreen { state = .fullscreen; reason = "native fullscreen" }
+        else if Self.keptAbove(level: level, subrole: subrole) { state = .ignored; reason = "kept above other windows" }
         // AXSystemDialog and AXSystemFloatingWindow are panels that never
         // activate their app; focusing one would take the keyboard from the
         // window its app means to leave in front.
@@ -536,7 +548,8 @@ private final class AppWindows: @unchecked Sendable {
         // Reinspection owns this native fact, rather than layout reconciliation.
         // A missing CG description is an incomplete read, never layer zero.
         guard let level = windowOrder.windowLevels([id])[id] else { throw AXReadError.changed }
-        let indicators = WindowFacts.managedWindowLevels.contains(level) && tabs == 1 ? try progressIndicators(&progress) : []
+        let scansProgress = WindowFacts.managedWindowLevels.contains(level) && !WindowFacts.keptAbove(level: level, subrole: subrole)
+        let indicators = scansProgress && tabs == 1 ? try progressIndicators(&progress) : []
         var inspected = [WindowFacts(id: id, minimized: minimized, fullscreen: fullscreen, subrole: subrole, level: level,
                                      resizable: resizable, tabs: tabs, frame: frame, parent: parent,
                                      nativeTabGroups: tabGroups, progressIndicators: indicators)]
@@ -689,7 +702,8 @@ private final class AppWindows: @unchecked Sendable {
         }
         let observations = facts.map { fact in
             let record = fact.record(app: name, bundleId: bundleId, hidden: hidden)
-            return WindowObservation(record: record, frame: fact.frame, parent: fact.parent, resizable: fact.resizable, replaces: replacements[fact.id])
+            return WindowObservation(record: record, frame: fact.frame, parent: fact.parent, resizable: fact.resizable, replaces: replacements[fact.id],
+                                     keptAbove: record.state == .ignored && WindowFacts.keptAbove(level: fact.level, subrole: fact.subrole))
         }
         publish(observations, focused == 0 ? nil : focused, frontmost, activationRequest != .resolved, change, activationToken)
         change = .snapshot

@@ -630,4 +630,78 @@ import Testing
             s.expect("bounce leaves focus and rail unchanged", f.mac.focusedWindow == focus && f.tessel.status.rail == 1)
         })
     }
+
+    @Test("#79 E7, #79 E8: a visible window kept above all others places rail changes at once until it hides or closes")
+    func keptAboveWindowSuspendsMotion() {
+        let camera = WindowSpec(frame: CGRect(x: 1300, y: 700, width: 320, height: 274), cgLayer: 3)
+        @MainActor func animated(_ f: CarouselFixture) -> Bool {
+            f.mac.stageEvents.contains { if case .show = $0.kind { true } else if case .move = $0.kind { true } else { false } }
+        }
+        // Each command runs from the same layout twice: once alone, once with a camera on screen.
+        for (name, setup, key) in [("scrolling focus", ["alt-l"], "alt-l"), ("tile move", [], "alt-shift-l"),
+                                   ("width change", [], "alt-r"), ("rail-end bounce", [], "alt-h")] {
+            var alone: (frames: [CGRect], focus: UInt32?)?
+            for withCamera in [false, true] {
+                requireCarousel(Scenario.run("\(name), camera=\(withCamera)") { s in
+                    let f = CarouselFixture(s)
+                    setup.forEach { f.press($0) }
+                    if withCamera {
+                        let id = s.mac.launch().open(camera, background: true); s.settle()
+                        let row = f.tessel.windows.first { $0.id == id }
+                        s.expect("the camera is ignored as kept above and visible", row?.reason == "kept above other windows" && s.mac.isVisible(id))
+                    }
+                    f.mac.clearMotionHistory(); f.press(key)
+                    let result = (frames: f.ids.map { f.frame($0) }, focus: f.mac.focusedWindow)
+                    if let alone {
+                        s.expect("with the camera, the \(name) never uses the stage", f.mac.stageEvents.isEmpty)
+                        s.expect("with the camera, the \(name) reaches the same layout and focus",
+                                 result.frames == alone.frames && result.focus == alone.focus)
+                    } else {
+                        s.expect("alone, the \(name) animates on the stage", animated(f))
+                        alone = result
+                    }
+                })
+            }
+        }
+        requireCarousel(Scenario.run("motion returns when the camera hides or closes") { s in
+            let f = CarouselFixture(s), other = s.mac.launch()
+            let id = other.open(camera, background: true); s.settle()
+            @MainActor func width(_ phase: String, animates: Bool) {
+                f.mac.clearMotionHistory(); f.press("alt-r")
+                s.expect(animates ? "\(phase), the width change animates" : "\(phase), the width change is instant",
+                         animates ? animated(f) : f.mac.stageEvents.isEmpty)
+            }
+            width("with the camera visible", animates: false)
+            other.hide(); s.settle()
+            width("with the camera's app hidden", animates: true)
+            other.unhide(); s.settle()
+            s.expect("the camera is visible again", s.mac.isVisible(id))
+            width("with the camera shown again", animates: false)
+            other.close(id); s.settle()
+            width("after the camera closes", animates: true)
+        })
+    }
+
+    @Test("a window kept above all others never spends the one Screen Recording request")
+    func keptAboveWindowDefersCaptureRequest() {
+        requireCarousel(Scenario.run("capture request waits for the camera to close") { s in
+            s.mac.setScreenRecording(false)
+            // Reduce Motion keeps startup from asking before the camera exists.
+            let f = CarouselFixture(s, reduced: true), other = s.mac.launch(), a = f.ids[0]
+            let camera = other.open(WindowSpec(frame: CGRect(x: 1300, y: 700, width: 320, height: 274), cgLayer: 3), background: true)
+            s.settle()
+            s.expect("the camera is ignored as kept above", f.tessel.windows.first { $0.id == camera }?.reason == "kept above other windows")
+            @MainActor func requests() -> Int { f.mac.stageEvents.filter { $0.kind == .accessRequest }.count }
+            f.mac.setReduceMotion(false); s.settle()
+            let before = f.frame(a).width
+            f.press("alt-r")
+            s.expect("the width changes while the camera is visible", f.frame(a).width != before)
+            s.expect("no Screen Recording request while the camera is visible, got \(requests())", requests() == 0)
+            other.close(camera); s.settle()
+            f.press("alt-r")
+            s.expect("the first width change after the camera closes asks once, got \(requests())", requests() == 1)
+            f.press("alt-r")
+            s.expect("the next width change does not ask again, got \(requests())", requests() == 1)
+        })
+    }
 }

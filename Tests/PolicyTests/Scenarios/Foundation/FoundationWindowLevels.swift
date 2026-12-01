@@ -4,24 +4,35 @@ import Testing
 @testable import Policy
 
 @Suite @MainActor struct FoundationWindowLevels {
-    @Test("#19 E1: only normal and floating CG levels are managed; other layers cannot affect membership, movement or focus", arguments: [Layout.carousel])
+    @Test("#19 E1, #79 E1, #79 E4: only normal and floating CG levels are managed, and a standard window kept at the floating level is ignored; ignored windows cannot affect membership, movement or focus", arguments: [Layout.carousel])
     func managedAndIgnoredWindowLevels(_ layout: Layout) {
         requireLayer(Scenario.run("native levels without the layer flag, layout=\(layout.rawValue)") { s in
             let app = s.mac.launch(windows: 1), t = s.startTessel(layout); s.settle()
             let tile = app.windows[0]
-            let cases = [(8, "AXSystemDialog"), (21, "AXSystemDialog"), (24, "AXDialog"), (-2_147_483_601, "AXUnknown")]
-            for (level, subrole) in cases {
+            let cases = [(8, "AXSystemDialog", "window level 8"), (21, "AXSystemDialog", "window level 21"), (24, "AXDialog", "window level 24"),
+                         (-2_147_483_601, "AXUnknown", "window level -2147483601"),
+                         // A browser's picture-in-picture camera: resizable, standard, kept above all others.
+                         (3, "AXStandardWindow", "kept above other windows")]
+            for (level, subrole, reason) in cases {
                 let start = s.mac.scheduler.trace.count
                 s.mac.clearMotionHistory()
-                let id = app.open(WindowSpec(subrole: subrole, cgLayer: level), background: true)
+                let id = app.open(WindowSpec(frame: CGRect(x: 600, y: 400, width: 320, height: 274), subrole: subrole, cgLayer: level), background: true)
                 let frame = s.mac.frame(id)
                 s.settle()
                 s.expect("CG reports the supplied native layer", s.mac.windowOrder.windowLevels([id])[id] == level)
                 let row = t.windows.first { $0.id == id }
-                s.expect("level \(level) is ignored with its exact reason", row?.state.rawValue == "ignored" && row?.reason == "window level \(level)")
+                s.expect("level \(level) \(subrole) is ignored with reason \(reason), got \(String(describing: row?.state)) \(String(describing: row?.reason))",
+                         row?.state.rawValue == "ignored" && row?.reason == reason)
                 s.expect("ignored windows have no workspace, rail or slot", row?.workspace == nil && row?.rail == nil && row?.slot == nil)
+                s.expect("the rail keeps only its tile", t.windows.filter { $0.rail != nil }.map(\.id) == [tile])
+                s.expect("opening writes no geometry to either window", !s.mac.geometryWrites.contains { [id, tile].contains($0.window) })
                 if layout == .carousel {
-                    for command in ["workspace 2", "workspace 1"] { t.press(command); s.settle() }
+                    for command in ["workspace 2", "workspace 1"] {
+                        t.press(command); s.settle()
+                        s.expect("after \(command) the ignored window is visible at its own frame", s.mac.isVisible(id) && s.mac.frame(id) == frame)
+                        s.expect("after \(command) the tile is \(command == "workspace 2" ? "out of" : "in") view",
+                                 s.mac.isVisible(tile) == (command == "workspace 1"))
+                    }
                 }
                 s.expect("the tile retains focus", s.mac.focusedWindow == tile)
                 s.expect("ignored windows are never placed or focused", !LayerFixture.axWrites(in: Array(s.mac.scheduler.trace.dropFirst(start))).contains { $0.contains("window \(id) ") })
@@ -187,6 +198,36 @@ import Testing
             let trace = Array(s.mac.scheduler.trace.dropFirst(start))
             s.expect("tessel never activates the panel's app", !trace.contains { ($0.contains("set AXFrontmost=true") || $0.contains("ApplicationPort.activate ")) && $0.contains(tool.alias + " ") })
             s.expect("the panel receives no AX writes or closet moves", !LayerFixture.axWrites(in: trace).contains { $0.contains("window \(panel) ") } && !s.mac.visibilityChanges.flatMap(\.windows).contains(panel))
+        })
+    }
+
+    @Test("#79 E3, #79 E5: a focused same-app window kept above all others leaves the remembered tile, and closing it changes nothing")
+    func keptAboveWindowLeavesRememberedFocus() {
+        requireCarousel(Scenario.run("kept-above window takes native focus, then closes unfocused") { s in
+            let f = CarouselFixture(s, presets: [0.5, 0.5, 0.5], duration: 0)
+            let b = f.ids[1], c = f.ids[2]
+            // The middle tile makes a reset to the first tile observable.
+            f.press("alt-l"); f.focus(b)
+            let opened = f.snapshot(), rail = f.tessel.status.rail
+            s.mac.clearMotionHistory()
+            let camera = f.app.open(WindowSpec(frame: CGRect(x: 1300, y: 700, width: 320, height: 274), cgLayer: 3))
+            s.settle()
+            s.expect("the camera takes native focus", s.mac.focusedWindow == camera)
+            let row = f.tessel.windows.first { $0.id == camera }
+            s.expect("the camera is ignored as kept above, got \(String(describing: row?.reason))", row?.state == .ignored && row?.reason == "kept above other windows")
+            f.unchanged(opened); f.order(f.ids)
+            s.expect("opening the camera writes no geometry and keeps the rail", s.mac.geometryWrites.isEmpty && f.tessel.status.rail == rail)
+            f.press("alt-l"); f.focus(c)
+            f.press("alt-tab"); f.focus(b)
+            let closing = f.snapshot()
+            let slots = f.tessel.windows.filter { f.ids.contains($0.id) }.map { "\($0.id):\($0.workspace ?? 0):\($0.rail ?? 0):\($0.slot ?? 0)" }
+            s.mac.clearMotionHistory()
+            f.app.close(camera); s.settle()
+            f.unchanged(closing); f.order(f.ids)
+            s.expect("closing the camera keeps every slot", f.tessel.windows.filter { f.ids.contains($0.id) }.map { "\($0.id):\($0.workspace ?? 0):\($0.rail ?? 0):\($0.slot ?? 0)" } == slots)
+            s.expect("closing the camera writes no geometry and keeps rail and focus",
+                     s.mac.geometryWrites.isEmpty && f.tessel.status.rail == rail && s.mac.focusedWindow == b)
+            f.press("alt-l"); f.focus(c)
         })
     }
 }

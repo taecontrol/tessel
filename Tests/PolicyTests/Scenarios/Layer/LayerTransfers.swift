@@ -68,7 +68,7 @@ import Testing
         })
     }
 
-    @Test("#19 E22: a fixed-size float bounces without moving or leaving its layer state", arguments: [LayerMode.single, .shown])
+    @Test("#19 E22, #79 E7: a fixed-size float bounces without moving or leaving its layer state, and stays still while a kept-above window is on screen", arguments: [LayerMode.single, .shown])
     func fixedSizeCannotBecomeATile(_ mode: LayerMode) {
         requireLayer(Scenario.run("fixed-size float in \(mode.rawValue)") { s in
             let spec = WindowSpec(resizable: false)
@@ -84,6 +84,14 @@ import Testing
             s.expect("fixed-size transfer changes no rail", f.tessel.status.railCount == railCount && f.row(target)?.rail == nil)
             s.expect("fixed-size transfer performs no real geometry writes", f.mac.geometryWrites.isEmpty)
             s.expect("fixed-size transfer visibly bounces on the stage", f.mac.stageEvents.contains { if case .move = $0.kind { true } else { false } })
+            // This bounce starts outside the rail presenter; a camera on screen must stop it too.
+            let camera = s.mac.launch().open(WindowSpec(frame: CGRect(x: 600, y: 400, width: 320, height: 274), cgLayer: 3), background: true)
+            s.settle()
+            s.expect("the camera is ignored as kept above", f.row(camera)?.reason == "kept above other windows" && s.mac.isVisible(camera))
+            let held = f.frames(f.tiles + [target])
+            f.mac.clearMotionHistory()
+            f.press("toggle float"); f.focus(target); f.unchanged(held)
+            s.expect("with a camera on screen the fixed-size bounce stays off the stage", f.mac.stageEvents.isEmpty && f.mac.geometryWrites.isEmpty)
         })
     }
 

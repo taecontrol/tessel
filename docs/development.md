@@ -533,8 +533,10 @@ Height-constrained windows stay tiled at the top, with an explanatory reason.
 Option+H/L (`focus left|right`) first selects the nearest complete window in
 that direction. Otherwise it advances one stop: a window edge meeting the
 same side of the area, clamped to the strip's ends. Focus waits for a complete
-window. At an end, another press bounces: no window changes width or position.
-Navigation and swaps never wrap.
+window. At an end, another press bounces, and on a settled rail no window
+changes width or position. Without motion it places the rail again at once
+instead, which retries a placement or focus change an earlier key left
+unfinished. Navigation and swaps never wrap.
 
 Option+K/J (`focus up|down`) selects the adjacent rail. Each rail remembers its
 stop and focus. Option+Shift+H/L (`move left|right`) swaps neighboring
@@ -599,6 +601,20 @@ size. An accepted size the app chose is learned as before and retargets the
 strip. A rail change slides the leaving and entering rails as one sheet, one
 rail height apart. A wall bounce moves the stand-ins away from the wall and
 back, 70 ms each way, and moves no real window.
+
+The stage shares level 3 with a window its app keeps above all others, so it
+would cover one on screen. A motion that would start or retarget while the
+catalog lists such a window as ignored and WindowServer lists it on screen
+places the windows at once instead, through the instant presenter; this
+includes a wall bounce and a fixed-size float's bounce. Without one, the policy
+consults no window list for this. Without Screen Recording, the session's one
+request waits for a change this rule would let animate. A window the catalog
+has not read yet does not suspend motion, and a window that appears during a
+running motion can stay covered until that motion ends. Other ignored windows
+at level 3 can still be covered. `status` keeps reporting the configured
+motion. A stage below level 3 would keep motion during a call, but a managed
+floating panel moved onto a rail keeps its level and would sit above its own
+stand-in.
 
 A pointer press or native fullscreen entry clears the stage at once. Duration
 zero and Reduce Motion also clear an animation already in flight and place its
@@ -989,23 +1005,33 @@ Hidden floats retain `state: "floats"`, workspace membership, null `rail` and
 `floats` / `moved to the layer` or `tiled` / `moved to a rail`.
 
 Classification is fixed: Tessel manages windows at CG
-layer 0 or the floating level 3 with subrole `AXStandardWindow`, `AXDialog`,
-or `AXFloatingWindow`. Layer 3 includes apps' own floating
+layer 0 with subrole `AXStandardWindow`, `AXDialog`, or `AXFloatingWindow`, and
+windows at the floating level 3 with subrole `AXDialog` or `AXFloatingWindow`.
+Layer 3 includes apps' own floating
 utility panels, inspectors and palettes. Every other layer is `ignored` with
 reason `window level <n>`, checked before the subrole. Other subroles are
 `ignored` with that subrole as the reason. That includes `AXSystemDialog` and
 `AXSystemFloatingWindow`, which AppKit reports for a panel that never activates
 its app, such as a dictation tool's recorder or a quick-entry field. Focusing
 one would activate an app that means to stay in the background, so Tessel never
-focuses it, hides it or adds it to the layer. Ignored records have null `workspace`,
+focuses it, hides it or adds it to the layer. An `AXStandardWindow` at layer 3
+is a window its app keeps above all others, such as Chrome's Document
+Picture-in-Picture window, which Google Meet opens while the user presents. It
+is `ignored` with reason `kept above other windows`, whatever its size or
+content. The check follows native fullscreen and precedes minimized, hidden,
+fixed size and progress, and the catalog skips the progress scan inside scroll
+areas for such a window. Tessel does not float it, because the floating layer
+hides its windows whenever a tile takes focus. macOS sends no notification when an app changes a
+window's level, so Tessel sees such a change at the app's next Accessibility
+event and never polls levels. Ignored records have null `workspace`,
 `rail` and `slot`; their
 appearance or removal changes neither focus history nor layouts. Native
 fullscreen remains detected through `AXFullScreen`, including a transient
 `AXUnknown` fullscreen root. The catalog reads CG levels only for the IDs it
 inspects, alongside their other facts.
 
-A resizable standard window can float with reason `progress window` if it
-is a root with no more than one native tab. The catalog must find an
+A resizable standard window at layer 0 can float with reason `progress window`
+if it is a root with no more than one native tab. The catalog must find an
 `AXProgressIndicator` or `AXBusyIndicator`. The other recognized roles are
 static text, images, buttons, scroll bars, groups and scroll areas. The progress
 scan skips attached sheets and the contents of buttons. A work control or a
@@ -1245,7 +1271,7 @@ screenshot of a real machine is committed.
 
 ## Acceptance example layers (#24)
 
-This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69, #75 and #80.
+This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69, #75, #79 and #80.
 Its format is exactly `Example | Layer`, one literal ID per row, with no
 description in either cell. Numbered IDs use `#1 E9`; unnumbered IDs use
 `#1 U-cli-args`. P means deterministic policy, J journey, L latency,
@@ -1625,6 +1651,14 @@ counters. E6 tags the existing three resource scenes with unchanged budgets.
 | #69 E4 | C |
 | #75 E1 | P |
 | #75 E2 | P |
+| #79 E1 | P |
+| #79 E2 | P |
+| #79 E3 | P |
+| #79 E4 | P |
+| #79 E5 | P |
+| #79 E6 | C |
+| #79 E7 | P |
+| #79 E8 | P |
 | #80 E1 | P |
 | #80 E2 | P |
 | #80 E3 | P |

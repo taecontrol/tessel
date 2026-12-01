@@ -278,17 +278,18 @@ import Testing
         })
     }
 
-    @Test("#80 E7 respects classification precedence, attached sheets and manual tiling")
+    @Test("#80 E7, #79 E2 respects classification precedence, attached sheets and manual tiling")
     func progressClassificationPrecedence() {
         let cases: [(WindowSpec, WindowState, String)] = [
             (WindowSpec(cgLayer: 8), .ignored, "window level 8"),
-            (WindowSpec(cgLayer: 3), .floats, "progress window"),
+            (WindowSpec(cgLayer: 3), .ignored, "kept above other windows"),
+            (WindowSpec(resizable: false, cgLayer: 3), .ignored, "kept above other windows"),
             (WindowSpec(subrole: "AXDialog"), .floats, "AXDialog"),
             (WindowSpec(subrole: "AXFloatingWindow"), .floats, "AXFloatingWindow"),
             (WindowSpec(resizable: false), .floats, "fixed size")
         ]
         for (spec, state, reason) in cases {
-            requireScenario(Scenario.run(reason) { s in
+            requireScenario(Scenario.run("\(reason), layer \(spec.cgLayer), resizable \(spec.resizable)") { s in
                 let app = s.mac.launch(), tessel = s.startTessel(text: instant)
                 s.settle()
                 let id = app.open(spec, background: true)

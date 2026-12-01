@@ -1150,8 +1150,9 @@ final class Workspaces {
             layer.entry = .all
         } else if floating(id) {
             guard entry.observation.resizable else {
-                if motionDuration > 0, let screen = screens.primaryScreen {
-                    bounceStage(CGPoint(x: 1, y: 0), frames: [id: entry.observation.frame], bounds: screen.frame, duration: motionDuration)
+                let duration = startingMotionDuration
+                if duration > 0, let screen = screens.primaryScreen {
+                    bounceStage(CGPoint(x: 1, y: 0), frames: [id: entry.observation.frame], bounds: screen.frame, duration: duration)
                 }
                 return
             }
@@ -1333,6 +1334,19 @@ final class Workspaces {
         return configuration.animation.duration
     }
 
+    /// The stage shares level 3 with a window its app keeps above all others,
+    /// so it would cover one that is on screen. While one is, a motion that
+    /// would start, or retarget, places the windows at once instead.
+    private var stageCoversNothing: Bool {
+        let keptAbove = entries.compactMap { $0.value.observation.keptAbove ? $0.key : nil }
+        return keptAbove.isEmpty || onScreen().isDisjoint(with: keptAbove)
+    }
+
+    private var startingMotionDuration: Int {
+        let duration = motionDuration
+        return duration > 0 && stageCoversNothing ? duration : 0
+    }
+
     /// Animated carousel changes run on the stage: captures of the windows that
     /// are seen move in tessel's overlay while the ordinary presenter places the
     /// real windows underneath, once each. The stage clears when the motion has
@@ -1340,10 +1354,11 @@ final class Workspaces {
     private func renderCarousel(focusing selection: UInt32?, activateDesktop: Bool, takeFocus: Bool, instant: Bool, keepFocusDecision: Bool = false) {
         let bounce = wall, direction = cardDirection
         wall = nil; cardDirection = nil
-        let duration = motionDuration
-        // Motion needs Screen Recording; ask once, the first time it would run.
+        let duration = instant ? 0 : startingMotionDuration
+        // Motion needs Screen Recording; ask once, the first time a change
+        // would animate with it.
         if let stage, !instant, duration == 0, configuration.animation.duration > 0, motionPreferences?.reduceMotion != true,
-           !stage.available, !requestedCapture {
+           !stage.available, !requestedCapture, stageCoversNothing {
             requestedCapture = true
             stage.requestAccess()
         }
