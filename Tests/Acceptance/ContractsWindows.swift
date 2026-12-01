@@ -59,13 +59,13 @@ extension Acceptance.Contracts {
         }
     }
 
-    @Test("window-levels: CG layers distinguish native roots and remain readable by ID off the active Space", contract(.windowLevels))
+    @Test("window-levels; #79 E6: CG layers distinguish native roots and remain readable by ID off the active Space", contract(.windowLevels))
     func windowLevels() throws {
         let reply = try fixture.command("windowLevels")
         let ordinary = try #require(reply.windows["ordinary"]), dialog = try #require(reply.windows["dialog"])
         let panel = try #require(reply.windows["panel"])
         let popup = try #require(reply.windows["popup"]), status = try #require(reply.windows["status"])
-        let quiet = try #require(reply.windows["quiet"])
+        let quiet = try #require(reply.windows["quiet"]), above = try #require(reply.windows["above"])
         // One native setup and one closet round trip, with no sleeps or
         // repeated transitions; this contract is intended to cost about 1 s.
         try requireFinalState("the independent observer reads each native layer and AX root") {
@@ -73,13 +73,15 @@ extension Acceptance.Contracts {
             guard let a = roots.first(where: { $0.id == ordinary }), let b = roots.first(where: { $0.id == dialog }),
                   let utility = roots.first(where: { $0.id == panel }),
                   let child = roots.first(where: { $0.id == popup }), let high = roots.first(where: { $0.id == status }),
-                  let recorder = roots.first(where: { $0.id == quiet }) else { return false }
+                  let recorder = roots.first(where: { $0.id == quiet }),
+                  let kept = roots.first(where: { $0.id == above }) else { return false }
             return a.layer == 0 && a.subrole == "AXStandardWindow" && b.layer == 0 && b.subrole == "AXDialog"
                 && utility.layer == 3 && utility.subrole == "AXFloatingWindow"
                 && recorder.layer == 3 && recorder.subrole == "AXSystemDialog" && recorder.subroleError == 0
                 && child.layer == 0 && child.subrole == "AXUnknown" && child.role == "AXWindow"
                 && high.layer.map { $0 != 0 && $0 != 3 } == true
-                && [a, b, utility, child, high].allSatisfy { $0.subroleError == 0 && $0.roleError == 0 }
+                && kept.layer == 3 && kept.subrole == "AXStandardWindow"
+                && [a, b, utility, child, high, kept].allSatisfy { $0.subroleError == 0 && $0.roleError == 0 }
                 && !a.sheets.contains { $0.id == popup }
         }
         let started = try native("closetStart")

@@ -1271,7 +1271,7 @@ screenshot of a real machine is committed.
 
 ## Acceptance example layers (#24)
 
-This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69, #75 and #80.
+This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69, #75, #79 and #80.
 Its format is exactly `Example | Layer`, one literal ID per row, with no
 description in either cell. Numbered IDs use `#1 E9`; unnumbered IDs use
 `#1 U-cli-args`. P means deterministic policy, J journey, L latency,
@@ -1651,6 +1651,14 @@ counters. E6 tags the existing three resource scenes with unchanged budgets.
 | #69 E4 | C |
 | #75 E1 | P |
 | #75 E2 | P |
+| #79 E1 | P |
+| #79 E2 | P |
+| #79 E3 | P |
+| #79 E4 | P |
+| #79 E5 | P |
+| #79 E6 | C |
+| #79 E7 | P |
+| #79 E8 | P |
 | #80 E1 | P |
 | #80 E2 | P |
 | #80 E3 | P |

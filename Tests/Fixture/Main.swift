@@ -278,6 +278,9 @@ final class Fixture: NSObject, NSApplicationDelegate {
             quiet.animationBehavior = .none
             quiet.orderFrontRegardless()
             windows["quiet"] = quiet
+            // A standard window its app keeps above all others, like a browser's picture-in-picture window.
+            let above = makeWindow(key: "above", kind: "standard")
+            above.level = .floating
             ordinary.makeKeyAndOrderFront(nil)
         case "detachTab": windows[key]?.moveTabToNewWindow(nil)
         case "tab": windows[key]?.makeKeyAndOrderFront(nil)
