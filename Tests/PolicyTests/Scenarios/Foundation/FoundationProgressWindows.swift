@@ -282,7 +282,7 @@ import Testing
     func progressClassificationPrecedence() {
         let cases: [(WindowSpec, WindowState, String)] = [
             (WindowSpec(cgLayer: 8), .ignored, "window level 8"),
-            (WindowSpec(cgLayer: 3), .floats, "progress window"),
+            (WindowSpec(cgLayer: 3), .ignored, "kept above other windows"),
             (WindowSpec(subrole: "AXDialog"), .floats, "AXDialog"),
             (WindowSpec(subrole: "AXFloatingWindow"), .floats, "AXFloatingWindow"),
             (WindowSpec(resizable: false), .floats, "fixed size")
