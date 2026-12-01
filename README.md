@@ -235,9 +235,10 @@ or sending to another workspace never animates. While a standard window its
 app keeps above all others is on screen, such as Meet's camera window, rail
 changes move windows at once instead of animating, so the animation doesn't
 draw over that window. Animations come back when the window closes or its app
-hides it. Right after such a window appears, an animation can still draw over
-it until Tessel has identified the window. An animation that was already
-running when the window appeared can also draw over it.
+hides it. Tessel usually identifies such a window within a fraction of a
+second of it appearing. An animation that starts before then, or that was
+already running when the window appeared, can still draw over the window until
+that animation ends.
 
 Settings under `[experiments]` turn on features that are still being tried.
 Each one may be kept and turned on for everyone, or removed. Older versions
