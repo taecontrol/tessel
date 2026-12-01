@@ -1003,9 +1003,9 @@ is a window its app keeps above all others, such as Chrome's Document
 Picture-in-Picture window, which Google Meet opens while the user presents. It
 is `ignored` with reason `kept above other windows`, whatever its size or
 content. The check follows native fullscreen and precedes minimized, hidden,
-fixed size and progress, and the catalog reads no progress content for such a
-window. Tessel does not float it, because the floating layer hides its windows
-whenever a tile takes focus. macOS sends no notification when an app changes a
+fixed size and progress, and the catalog skips the progress scan inside scroll
+areas for such a window. Tessel does not float it, because the floating layer
+hides its windows whenever a tile takes focus. macOS sends no notification when an app changes a
 window's level, so Tessel sees such a change at the app's next Accessibility
 event and never polls levels. Ignored records have null `workspace`,
 `rail` and `slot`; their
