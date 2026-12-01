@@ -5,7 +5,31 @@ package enum ContentTabStyle: String, CaseIterable, Sendable {
     case empty, populated, segmentedGroup, segmentedRadioGroup, segmentedTabs
 }
 
+package struct ProgressPart: Sendable {
+    let id: Int
+    let role: String
+    let children: [ProgressPart]
+
+    package init(_ id: Int, _ role: String, _ children: [ProgressPart] = []) {
+        self.id = id
+        self.role = role
+        self.children = children
+    }
+}
+
 extension SimulatedApp {
+    @MainActor package func setProgressTree(_ roots: [ProgressPart], in window: UInt32,
+                                           notifying notification: AXNotification? = nil,
+                                           descendant: Int? = nil, failing: (Int, AXStatus)? = nil) {
+        mac.assume(.progressWindowChrome)
+        mac.action("\(alias) changes progress chrome in window \(window)")
+        mac.foundation.progress[window] = .init(roots: roots, failing: failing)
+        if let notification {
+            let target = descendant.map { SimulatedMac.Node.foundation(window, .progress($0)) } ?? .window(window)
+            mac.notify(notification, node: target)
+        }
+    }
+
     @MainActor package func replaceChromeDescendant(in window: UInt32, forReads count: Int = 1) {
         mac.assume(.staleChromeDescendant)
         mac.action("\(alias) replace chrome descendant in window \(window) for \(count) children reads")
@@ -68,14 +92,32 @@ extension SimulatedMac {
     struct FoundationState {
         struct ContentTabs { let count: Int; let style: ContentTabStyle }
         struct Chrome { var generation = 0; var replacements = 0 }
+        struct ProgressTree {
+            let roots: [ProgressPart]
+            let parts: [Int: ProgressPart]
+            var failing: (Int, AXStatus)?
+
+            init(roots: [ProgressPart], failing: (Int, AXStatus)?) {
+                var parts: [Int: ProgressPart] = [:]
+                func index(_ part: ProgressPart) {
+                    precondition(parts.updateValue(part, forKey: part.id) == nil)
+                    part.children.forEach(index)
+                }
+                roots.forEach(index)
+                self.roots = roots
+                self.parts = parts
+                self.failing = failing
+            }
+        }
         var chrome: [UInt32: Chrome] = [:]
         var content: [UInt32: ContentTabs] = [:]
+        var progress: [UInt32: ProgressTree] = [:]
         var newTabButtons: Set<Int> = []
         var windowLists: [Int32: [UInt32]] = [:]
         var withheldFocus: Set<Int32> = []
     }
     enum FoundationNode: Hashable, Sendable {
-        case contentGroup, contentTab(Int), page, newTabButton, chrome(Int)
+        case contentGroup, contentTab(Int), page, newTabButton, chrome(Int), progress(Int)
     }
 
     func publishedWindowList(_ pid: Int32) -> [UInt32]? {
@@ -104,7 +146,31 @@ extension SimulatedMac {
                 foundation.chrome[window] = chrome
             }
         }
+        if let tree = foundation.progress[window] {
+            children += progressElements(tree.roots, window: window)
+        }
         return children
+    }
+    private func progressElements(_ parts: [ProgressPart], window: UInt32) -> [AXElement] {
+        parts.map { element(.foundation(window, .progress($0.id))) }
+    }
+    private func readProgressTree(_ attribute: AXAttribute, window: UInt32, id: Int) -> AXResult<AXValue> {
+        assume(.progressWindowChrome)
+        guard windows[window]?.closed == false, let tree = foundation.progress[window],
+              let part = tree.parts[id] else { return AXResult(.invalidUIElement) }
+        switch attribute {
+        case .role:
+            if let (failingID, status) = tree.failing, failingID == id {
+                foundation.progress[window]?.failing = nil
+                return AXResult(status)
+            }
+            return AXResult(.success, .string(part.role))
+        case .children:
+            return AXResult(.success, .elements(progressElements(part.children, window: window)))
+        default:
+            scheduler.failUnmodeled("AccessibilityPort.copy \(attribute.rawValue) \(name(.foundation(window, .progress(id))))")
+            return AXResult(.cannotComplete)
+        }
     }
     func extraNativeControls(_ group: Int) -> [AXElement] {
         guard foundation.newTabButtons.contains(group), let selected = groups[group]?.selected else { return [] }
@@ -112,7 +178,9 @@ extension SimulatedMac {
         return [element(.foundation(selected, .newTabButton))]
     }
     func readFoundation(_ attribute: AXAttribute, window: UInt32, node: FoundationNode) -> AXResult<AXValue> {
-        if case .chrome(let generation) = node {
+        if case .progress(let id) = node {
+            return readProgressTree(attribute, window: window, id: id)
+        } else if case .chrome(let generation) = node {
             assume(.staleChromeDescendant)
             guard windows[window]?.closed == false, foundation.chrome[window]?.generation == generation else { return AXResult(.invalidUIElement) }
             switch attribute {

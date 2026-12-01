@@ -439,7 +439,11 @@ final class Workspaces {
             }
 
             if railTile(id) {
-                if carousel.location(id) == nil { addCarouselTile(id, initial: firstSnapshot && initialApplications.contains(pid) && old == nil, restoring: old != nil); needsRender = true }
+                if carousel.location(id) == nil {
+                    let restoring = old.map { $0.observation.record.state != .floats || carousel.tile(id) != nil } ?? false
+                    addCarouselTile(id, initial: firstSnapshot && initialApplications.contains(pid) && old == nil, restoring: restoring)
+                    needsRender = true
+                }
                 else if let old, !pointerHeld, !pointerReconciling, pointerFrames[id] == nil, !carouselSizing.contains(id), !closeted.contains(id),
                         abs(old.observation.frame.width - observation.frame.width) > 1 || abs(old.observation.frame.height - observation.frame.height) > 1 {
                     // AX/AppKit can publish a late redraw after a successful
@@ -470,6 +474,11 @@ final class Workspaces {
             }
         }
         guard status.enabled else { publish(); return }
+        let departedLayers = Set<Int>(previous.compactMap { id, entry in
+            guard entry.observation.parent == nil, entry.observation.record.state == .floats, !floating(id) else { return nil }
+            return entry.workspace
+        })
+        for workspace in departedLayers.sorted() { reconcileLayer(in: workspace) }
         if pointerHeld || pointerReconciling || previous.keys.contains(where: { pointerFrames[$0] != nil }) {
             pointerNeedsRender = pointerNeedsRender || needsRender || resizedRail || changedTiling || !hiddenReplacements.isEmpty
             publish()
@@ -936,8 +945,7 @@ final class Workspaces {
     }
 
     private func recoverUnavailableFocus(_ previous: UInt32?) {
-        if case .single(let id) = layer.entry, !floating(id) { layer.entry = .rails }
-        if floatingOrder(in: status.active).isEmpty { layer = FloatingLayer() }
+        reconcileLayer(in: status.active)
         if let previous, let state = entries[previous]?.observation.record.state,
            state == .minimized || state == .hidden, !layer.focused {
             focused = entries.keys.filter { entries[$0]?.workspace == status.active && railTile($0) }
@@ -1349,12 +1357,15 @@ final class Workspaces {
             if staging == nil { bounceStage(bounce, frames: previous.frames, bounds: bounds, duration: duration) }
             return
         }
+        // Target the selection that placement beneath the stage will use.
+        if let selection, available(selection) { carousel.select(selection) }
         let target = carousel.frames(status.active, area: area)
         let rail = carousel.current(status.active)?.identity, index = carousel.workspaces[status.active]?.current ?? 0
         // A focus follow-up can arrive before an instant correction finishes.
         // Pending corrections need no motion, but unfinished layout placements
-        // still move under the stage even when their targets are unchanged.
-        if staging == nil, previous.frames == target, previous.rail == rail, expectedPositions.areCorrections(previous.pending) {
+        // still move under the stage even when the visible targets are unchanged.
+        if staging == nil, previous.rail == rail, expectedPositions.areCorrections(previous.pending),
+           previous.frames.filter({ Self.onScreen($0.value, bounds) }) == target.filter({ Self.onScreen($0.value, bounds) }) {
             renderCarouselInstant(focusing: selection, activateDesktop: activateDesktop, takeFocus: takeFocus, keepFocusDecision: keepFocusDecision)
             return
         }
@@ -1390,9 +1401,11 @@ final class Workspaces {
         // A window that left the rail goes with the leaving sheet; a closed
         // one loses its stand-in.
         for (id, rect) in stagingNow.rects where target[id] == nil && available(id) && !floating(id) { to[id] = rect.offsetBy(dx: 0, dy: -shift) }
-        // A window new to the rail starts where it opened.
+        // Only visible arrivals can start from their observed frame.
         for (id, rect) in target where stagingNow.rects[id] == nil {
-            let opened = entries[id].map(\.observation.frame).flatMap { Self.onScreen($0, bounds) ? $0 : nil }
+            let opened = entries[id].map(\.observation.frame).flatMap {
+                !closeted.contains(id) && Self.onScreen($0, bounds) ? $0 : nil
+            }
             entering[id] = vertical ? rect.offsetBy(dx: 0, dy: shift) : previous.frames[id] ?? opened ?? rect
         }
         let starts = stagingNow.rects.merging(entering) { current, _ in current }

@@ -3,6 +3,47 @@ import Foundation
 import Testing
 
 extension Acceptance.Contracts {
+    @Test("#80 E8 progress-window-chrome exposes AppKit roles and delivers indicator destruction", contract(.progressWindowChrome))
+    func progressWindowChrome() throws {
+        func scrollContains(_ roles: [String], in paths: [[String]]) -> Bool {
+            roles.allSatisfy { role in
+                paths.contains { $0.last == role && $0.dropLast().contains("AXScrollArea") }
+            }
+        }
+        func paths(_ id: UInt32) throws -> [[String]] {
+            try native("progressRoles", ["id": id]).progressRolePaths ?? []
+        }
+
+        let progress = try fixture.open(kind: "progress", key: "progress")
+        let root = try window(progress)
+        try #require(root.role == "AXWindow" && root.subrole == "AXStandardWindow" && root.sizeSettable && root.settableError == 0)
+        let controls = ["AXScrollBar", "AXStaticText", "AXButton"]
+        try requireFinalState("the scroll area exposes its controls and AXBusyIndicator") {
+            try scrollContains(controls + ["AXBusyIndicator"], in: paths(progress))
+        }
+        try fixture.command("determinateProgress", ["key": "progress"])
+        try requireFinalState("the scroll area exposes its controls and AXProgressIndicator") {
+            let current = try paths(progress)
+            return scrollContains(controls + ["AXProgressIndicator"], in: current)
+                && !current.contains { $0.last == "AXBusyIndicator" }
+        }
+        try watch(["AXUIElementDestroyed"], id: progress, descendantRole: "AXProgressIndicator")
+        try fixture.command("replaceProgress", ["key": "progress"])
+        try requireFinalState("AXUIElementDestroyed arrives on the registered progress indicator") {
+            try native("events").events?.contains { $0.name == "AXUIElementDestroyed" && $0.registered == true && $0.mainThread } == true
+        }
+        try requireFinalState("AXTextArea replaces the indicator in the scroll area") {
+            let current = try paths(progress)
+            return scrollContains(["AXTextArea"], in: current)
+                && !current.contains { $0.last == "AXProgressIndicator" || $0.last == "AXBusyIndicator" }
+        }
+        let mixed = try fixture.open(kind: "mixedProgress", key: "mixed")
+        _ = try window(mixed)
+        try requireFinalState("the mixed window exposes AXTextArea alongside AXProgressIndicator") {
+            try scrollContains(["AXProgressIndicator", "AXTextArea"], in: paths(mixed))
+        }
+    }
+
     @Test("#63 E4: application-lifecycle: KVO reports regular and accessory app arrival and departure once on main", contract(.applicationLifecycle))
     func applicationLifecycle() throws {
         try native("lifecycleStart")

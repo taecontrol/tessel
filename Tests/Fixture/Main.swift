@@ -230,6 +230,19 @@ final class Fixture: NSObject, NSApplicationDelegate {
             let replacement = NSTextField(labelWithString: "Replacement fixture content")
             replacement.frame = frame
             content.addSubview(replacement)
+        case "determinateProgress", "replaceProgress":
+            guard let scroll = windows[key]?.contentView as? NSScrollView, let document = scroll.documentView,
+                  let progress = document.subviews.first(where: { $0 is NSProgressIndicator }) as? NSProgressIndicator else {
+                return ["error": "a fixture progress indicator is required"]
+            }
+            if action == "replaceProgress" {
+                progress.removeFromSuperview()
+                addProgressWorkContent(in: document)
+            } else {
+                progress.stopAnimation(nil)
+                progress.isIndeterminate = false
+                progress.doubleValue = 40
+            }
         case "paint":
             guard let window = windows[key], let color = command["color"] as? Int, FixtureInstantRecording.colors.indices.contains(color) else { return ["error": "paint needs a fixture window and palette index"] }
             paint(window, color: color)
@@ -580,6 +593,9 @@ final class Fixture: NSObject, NSApplicationDelegate {
         label.frame = NSRect(x: 30, y: 100, width: 350, height: 30)
         window.contentView?.addSubview(label)
         if kind == "video" { window.contentView = FixtureVideo(frame: window.contentView!.bounds) }
+        if kind == "progress" || kind == "mixedProgress" {
+            installProgressContent(in: window, mixed: kind == "mixedProgress")
+        }
         if kind == "heavyText" {
             let scroll = NSScrollView(frame: window.contentView!.bounds)
             scroll.autoresizingMask = [.width,.height]
@@ -632,6 +648,39 @@ final class Fixture: NSObject, NSApplicationDelegate {
         }
         if show { window.makeKeyAndOrderFront(nil) }
         return window
+    }
+
+    private func installProgressContent(in window: NSWindow, mixed: Bool) {
+        window.collectionBehavior = .fullScreenNone
+        let bounds = window.contentView!.bounds
+        let scroll = NSScrollView(frame: bounds)
+        scroll.hasVerticalScroller = true
+        scroll.scrollerStyle = .legacy
+        scroll.autohidesScrollers = false
+        scroll.autoresizingMask = [.width, .height]
+        let document = NSView(frame: NSRect(x: 0, y: 0, width: bounds.width - 24, height: bounds.height + 180))
+        let top = document.bounds.maxY
+        let label = NSTextField(labelWithString: "Copying fixture items")
+        label.frame = NSRect(x: 20, y: top - 46, width: 220, height: 20)
+        let progress = NSProgressIndicator(frame: NSRect(x: 20, y: top - 76, width: 230, height: 16))
+        progress.style = .bar
+        progress.isIndeterminate = !mixed
+        progress.doubleValue = 30
+        let button = NSButton(title: "Cancel", target: nil, action: nil)
+        button.frame = NSRect(x: 260, y: top - 83, width: 80, height: 30)
+        for view in [label, progress, button] as [NSView] { document.addSubview(view) }
+        if mixed { addProgressWorkContent(in: document) }
+        scroll.documentView = document
+        window.contentView = scroll
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: top - scroll.contentSize.height))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        if !mixed { progress.startAnimation(nil) }
+    }
+
+    private func addProgressWorkContent(in document: NSView) {
+        let text = NSTextView(frame: NSRect(x: 20, y: document.bounds.maxY - 200, width: 320, height: 95))
+        text.string = "Fixture work content"
+        document.addSubview(text)
     }
 
     /// Uniform content makes owner IDs an exact pixel-content oracle inside

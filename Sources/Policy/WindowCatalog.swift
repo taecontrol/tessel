@@ -154,7 +154,7 @@ private enum AXReadError: Error { case unresponsive, gone, changed }
 
 private struct WindowFacts {
     // Layer 3 holds apps' own floating utility panels, inspectors and palettes.
-    private static let managedWindowLevels: Set<Int> = [0, 3]
+    static let managedWindowLevels: Set<Int> = [0, 3]
 
     let id: UInt32
     let minimized: Bool
@@ -166,6 +166,7 @@ private struct WindowFacts {
     var frame: CGRect
     let parent: UInt32?
     let nativeTabGroups: [AXElement]
+    let progressIndicators: [AXElement]
 
     func shares(_ groups: [AXElement]) -> Bool {
         nativeTabGroups.contains { group in groups.contains { group == $0 } }
@@ -188,6 +189,7 @@ private struct WindowFacts {
         else if hidden { state = .hidden; reason = "application hidden" }
         else if subrole != "AXStandardWindow" { state = .floats; reason = subrole }
         else if !resizable { state = .floats; reason = "fixed size" }
+        else if !progressIndicators.isEmpty { state = .floats; reason = "progress window" }
         else { state = .tiled; reason = "standard window" }
         if tabs > 1 && state != .ignored { reason += "; \(tabs) native tabs" }
         return WindowRecord(id: id, app: app, bundleId: bundleId, state: state, reason: reason, tabs: tabs)
@@ -215,6 +217,7 @@ private final class AppWindows: @unchecked Sendable {
         .destroyed, .minimized, .restored,
         .moved, .resized, .layoutChanged, .valueChanged
     ])
+    private var progressSubscriptions = ElementSubscriptions<AXElement, AXNotification>([.destroyed])
     private var appSubscriptions = ElementSubscriptions<AXElement, AXNotification>([
         .windowCreated, .focusedWindowChanged,
         .mainWindowChanged, .sheetCreated
@@ -355,6 +358,7 @@ private final class AppWindows: @unchecked Sendable {
             }
             observer = nil
             windowSubscriptions.removeAll()
+            progressSubscriptions.removeAll()
             appSubscriptions.removeAll()
         }
     }
@@ -389,6 +393,7 @@ private final class AppWindows: @unchecked Sendable {
                 // An incomplete walk must keep unvisited windows subscribed.
                 let known = elementsByID.keys.sorted().compactMap { elementsByID[$0] }
                 updateSubscriptions(elements + known + facts.flatMap(\.nativeTabGroups), using: &windowSubscriptions)
+                updateSubscriptions(facts.flatMap(\.progressIndicators), using: &progressSubscriptions)
             }
             // Read hide state alongside the windows; NSWorkspace's notification
             // can lag behind AX. Its cached value is a fallback for missing AXHidden.
@@ -517,18 +522,24 @@ private final class AppWindows: @unchecked Sendable {
         let minimized = try value(window, .minimized)?.bool ?? false
         let fullscreen = try value(window, .fullscreen)?.bool ?? false
         let subrole = try value(window, .subrole)?.string ?? "AXUnknown"
-        let resizable = ax.isSettable(.size, of: window)
-        try check(resizable.status)
+        let sizeSettable = ax.isSettable(.size, of: window)
+        try check(sizeSettable.status)
+        let resizable = sizeSettable.value ?? false
         var sheets: [AXElement] = []
         var tabGroups: [AXElement] = []
         var visited = 0
-        let tabs = try chrome(window, depth: 0, visited: &visited, sheets: &sheets, groups: &tabGroups)
+        let canFloatAsProgress = parent == nil && subrole == "AXStandardWindow"
+            && !minimized && !fullscreen && !hidden && resizable
+        var progress = ProgressScan(eligible: canFloatAsProgress)
+        let tabs = max(1, try chrome(window, depth: 0, visited: &visited, sheets: &sheets, groups: &tabGroups, progress: &progress))
         let frame = try frame(window)
         // Reinspection owns this native fact, rather than layout reconciliation.
         // A missing CG description is an incomplete read, never layer zero.
         guard let level = windowOrder.windowLevels([id])[id] else { throw AXReadError.changed }
+        let indicators = WindowFacts.managedWindowLevels.contains(level) && tabs == 1 ? try progressIndicators(&progress) : []
         var inspected = [WindowFacts(id: id, minimized: minimized, fullscreen: fullscreen, subrole: subrole, level: level,
-                                     resizable: resizable.value ?? false, tabs: max(1, tabs), frame: frame, parent: parent, nativeTabGroups: tabGroups)]
+                                     resizable: resizable, tabs: tabs, frame: frame, parent: parent,
+                                     nativeTabGroups: tabGroups, progressIndicators: indicators)]
         // A focused sheet can be read before its omitted parent.
         handles[id] = window
         elements.append(contentsOf: tabGroups)
@@ -541,15 +552,52 @@ private final class AppWindows: @unchecked Sendable {
         result.append(contentsOf: inspected)
     }
 
-    /// Read roles and tab counts in the window chrome, never text or titles.
-    /// Bound the walk and skip content trees such as web areas and text fields.
+    private static let chromeDepthLimit = 5
+    private static let chromeNodeLimit = 64
+    private static let chromeLeaves = ProgressScan.indicatorRoles.union([
+        "AXWebArea", "AXScrollArea", "AXTextArea", "AXTextField", "AXTable", "AXOutline"
+    ])
+
+    private struct ProgressScan {
+        static let indicatorRoles: Set<String> = ["AXProgressIndicator", "AXBusyIndicator"]
+        var eligible: Bool
+        var visited = 0
+        var indicators: [AXElement] = []
+        var scrollAreas: [(element: AXElement, depth: Int)] = []
+
+        /// Records a visited role and returns whether it can have progress content.
+        mutating func visit(_ element: AXElement, role: String, depth: Int) -> Bool {
+            guard eligible else { return false }
+            visited += 1
+            switch role {
+            case "AXWindow" where depth == 0: return true
+            case "AXGroup", "AXScrollArea": return true
+            case let role where Self.indicatorRoles.contains(role): indicators.append(element)
+            case "AXStaticText", "AXImage", "AXButton", "AXScrollBar": break
+            default: eligible = false
+            }
+            return false
+        }
+    }
+
+    /// Read native tabs and sheets in the chrome. Reuse its role reads for
+    /// progress, deferring scroll area contents until the chrome qualifies.
     private func chrome(_ element: AXElement, depth: Int, visited: inout Int,
-                        sheets: inout [AXElement], groups: inout [AXElement]) throws -> Int {
-        guard depth < 5, visited < 64 else { return 0 }
+                        sheets: inout [AXElement], groups: inout [AXElement],
+                        progress: inout ProgressScan, scansProgress: Bool = true) throws -> Int {
+        guard depth < Self.chromeDepthLimit, visited < Self.chromeNodeLimit else {
+            if scansProgress { progress.eligible = false }
+            return 0
+        }
         visited += 1
         ax.setMessagingTimeout(element, seconds: 0.05)
         do {
             let role = try value(element, .role)?.string ?? ""
+            if depth > 0, role == "AXSheet" { sheets.append(element); return 0 }
+            let scansChildren = scansProgress && progress.visit(element, role: role, depth: depth)
+            if scansChildren, role == "AXScrollArea" {
+                progress.scrollAreas.append((element, depth))
+            }
             if role == "AXTabGroup" {
                 let tabs = try value(element, .tabs)?.elements ?? []
                 guard !tabs.isEmpty else { return 0 }
@@ -561,17 +609,50 @@ private final class AppWindows: @unchecked Sendable {
                 groups.append(element)
                 return tabs.count
             }
-            if depth > 0, role == "AXSheet" { sheets.append(element); return 0 }
-            guard !["AXWebArea", "AXScrollArea", "AXTextArea", "AXTextField", "AXTable", "AXOutline"].contains(role) else { return 0 }
+            guard !Self.chromeLeaves.contains(role) else { return 0 }
             let children = try value(element, .children)?.elements ?? []
+            // The tab and sheet walk still reads descendants of progress
+            // leaves. Those visits count only toward the shared chrome node
+            // limit. If it cuts off a later progress branch, the scan fails closed.
+            let remaining = Self.chromeNodeLimit - visited
+            if scansChildren && children.count > remaining { progress.eligible = false }
             var count = 0
-            for child in children.prefix(64 - visited) {
-                count = max(count, try chrome(child, depth: depth + 1, visited: &visited, sheets: &sheets, groups: &groups))
+            for child in children.prefix(remaining) {
+                count = max(count, try chrome(child, depth: depth + 1, visited: &visited, sheets: &sheets, groups: &groups,
+                                              progress: &progress, scansProgress: scansChildren))
             }
             return count
         } catch AXReadError.gone where depth > 0 {
             // AppKit can replace a child while its window remains alive.
             throw AXReadError.changed
+        }
+    }
+
+    private func progressIndicators(_ scan: inout ProgressScan) throws -> [AXElement] {
+        do {
+            for area in scan.scrollAreas where scan.eligible {
+                try scanProgressChildren(of: area.element, depth: area.depth + 1, scan: &scan)
+            }
+        } catch AXReadError.gone {
+            // As in chrome, a stale descendant says nothing about its window.
+            throw AXReadError.changed
+        }
+        return scan.eligible ? scan.indicators : []
+    }
+
+    private func scanProgressChildren(of element: AXElement, depth: Int, scan: inout ProgressScan) throws {
+        let children = try value(element, .children)?.elements ?? []
+        for child in children {
+            guard scan.eligible else { return }
+            guard depth < Self.chromeDepthLimit, scan.visited < Self.chromeNodeLimit else {
+                scan.eligible = false
+                return
+            }
+            ax.setMessagingTimeout(child, seconds: 0.05)
+            let role = try value(child, .role)?.string ?? ""
+            if scan.visit(child, role: role, depth: depth) {
+                try scanProgressChildren(of: child, depth: depth + 1, scan: &scan)
+            }
         }
     }
 

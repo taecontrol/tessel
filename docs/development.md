@@ -1004,6 +1004,24 @@ fullscreen remains detected through `AXFullScreen`, including a transient
 `AXUnknown` fullscreen root. The catalog reads CG levels only for the IDs it
 inspects, alongside their other facts.
 
+A resizable standard window can float with reason `progress window` if it
+is a root with no more than one native tab. The catalog must find an
+`AXProgressIndicator` or `AXBusyIndicator`. The other recognized roles are
+static text, images, buttons, scroll bars, groups and scroll areas. The progress
+scan skips attached sheets and the contents of buttons. A work control or a
+truncated scan keeps the window tiled. The scan counts the window as its first
+level and allows up to five levels and 64 nodes.
+
+The catalog reuses the native tab and sheet walk and reads scroll area
+contents only when the rest of the window qualifies. Progress inspection reads
+roles and child relationships. The catalog watches for indicator removal, so
+changes to an indicator's value cause no reads. If an app removes its indicator
+and shows work content, the next complete snapshot tiles the window. When
+Tessel automatically reclassifies a float as tiled, it uses the full arrival
+width if the window has never been on a rail. An incomplete read keeps the last
+complete snapshot. If an app hides its indicator without sending a
+notification, the next window event triggers reclassification.
+
 The pin-only #19 E9/E10 scenarios and E11 capture are retired by #38. Surviving
 raise-pass and deferred-activation scenarios now use the shown layer and are
 tagged #38 E6. The hidden-float capture case is #38 E4. E30 no longer contains
@@ -1037,7 +1055,7 @@ deterministic policy layer and are not tagged in these files:
 | Rail scroll and elevator | #57 E18; otherwise wiring regression |
 | Popup | Wiring check that a window shown from the closet stays on screen, only in the active Space, while its app's native menu is open |
 | Carousel rail change | #26 E15 |
-| Floating layer | #19 E29 |
+| Floating layer | #19 E29; #80 E9 |
 | Reduce Motion | Wiring check that Reduce Motion makes a carousel move instant (E18 belongs to P) |
 | Reload | File watcher wiring for save, atomic replace, chmod and delete |
 | Crash, quit and unavailable mechanics | #2 E28, E29, E34 |
@@ -1227,7 +1245,7 @@ screenshot of a real machine is committed.
 
 ## Acceptance example layers (#24)
 
-This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69 and #75.
+This table is the maintained example-to-layer map for issues #1, #2, #18, #19, #26, #33, #36, #38, #39, #40, #41, #49, #51, #55, #57, #59, #62, #63, #67, #69, #75 and #80.
 Its format is exactly `Example | Layer`, one literal ID per row, with no
 description in either cell. Numbered IDs use `#1 E9`; unnumbered IDs use
 `#1 U-cli-args`. P means deterministic policy, J journey, L latency,
@@ -1607,6 +1625,15 @@ counters. E6 tags the existing three resource scenes with unchanged budgets.
 | #69 E4 | C |
 | #75 E1 | P |
 | #75 E2 | P |
+| #80 E1 | P |
+| #80 E2 | P |
+| #80 E3 | P |
+| #80 E4 | P |
+| #80 E5 | P |
+| #80 E6 | P |
+| #80 E7 | P |
+| #80 E8 | C |
+| #80 E9 | J |
 <!-- Pending capture: #33 E20 -->
 <!-- Pending capture: #36 E8 -->
 <!-- Pending capture: #59 E8 -->

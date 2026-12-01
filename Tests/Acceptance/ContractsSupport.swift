@@ -184,6 +184,7 @@ struct NativeContractReply: Codable {
     let focusedError: Int32?
     let retainedWindows: [Window]?
     let chrome: [Chrome]?
+    let progressRolePaths: [[String]]?
     let hidden: Bool?
     let frontmost: Bool?
     let visibleIDs: [UInt32]?
@@ -263,9 +264,10 @@ extension Acceptance {
             return result
         }
 
-        func watch(_ names: [String], id: UInt32? = nil) throws {
+        func watch(_ names: [String], id: UInt32? = nil, descendantRole: String? = nil) throws {
             var arguments: [String: Any] = ["notifications": names]
             if let id { arguments["id"] = id }
+            if let descendantRole { arguments["descendantRole"] = descendantRole }
             let results = try native("watch", arguments).results
             try #require(results == Array(repeating: 0, count: names.count), "native AX notification registration failed: \(results ?? [])")
         }
