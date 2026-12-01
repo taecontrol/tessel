@@ -231,9 +231,13 @@ The commands you can bind are:
 - `toggle float`, the Option+F command
 
 Animations also turn off when you turn on Reduce Motion in macOS. Switching
-or sending to another workspace never animates. While a window its app keeps
-above all others is on screen, such as Meet's camera window, the rail moves at
-once instead of animating, so the animation never covers that window.
+or sending to another workspace never animates. While a standard window its
+app keeps above all others is on screen, such as Meet's camera window, rail
+changes move windows at once instead of animating, so the animation doesn't
+draw over that window. Animations come back when the window closes or its app
+hides it. Tessel needs a fraction of a second after the window opens to notice
+it, and an animation already running at that moment still finishes. Either
+way, an animation can briefly draw over the window just after it opens.
 
 Settings under `[experiments]` turn on features that are still being tried.
 Each one may be kept and turned on for everyone, or removed. Older versions
