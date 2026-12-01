@@ -165,6 +165,10 @@ keeps the new width when you let go, and restores the rail's height.
 - Windows dedicated to showing progress float, including Finder file copies
   and Archive Utility. They take focus without moving the rail. If a progress
   window opens alone in the floating layer, closing it returns focus to the rail.
+- A window its app keeps above all others, such as the camera window Google
+  Meet opens in Chrome while you present, is ignored. It stays where and how
+  its app shows it, on every workspace, even if it can't be resized or shows
+  progress.
 - Everything else, such as menus, popovers, notifications, desktop
   widgets, and panels that never activate their app, is ignored.
   Tessel doesn't move or focus it.

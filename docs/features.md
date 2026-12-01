@@ -27,8 +27,10 @@ native tabs.
 AX roots also include surfaces that should never join a layout. Tessel checks
 CG level before subrole: standard windows, dialogs and floating
 windows at layer 0 or the floating level 3 are managed, including apps' own
-utility panels, inspectors and palettes. Other surfaces are listed as
-`ignored`, with their level or subrole as the reason (#19). This keeps popups,
+utility panels, inspectors and palettes. A standard window at level 3 is one
+its app keeps above all others, such as a browser's picture-in-picture window,
+so Tessel leaves it alone and lists it as `ignored` (#79). Other surfaces are
+listed as `ignored`, with their level or subrole as the reason (#19). This keeps popups,
 alerts, widgets and panels that never activate their app out of workspace
 membership and focus history.
 

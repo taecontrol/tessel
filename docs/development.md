@@ -989,23 +989,33 @@ Hidden floats retain `state: "floats"`, workspace membership, null `rail` and
 `floats` / `moved to the layer` or `tiled` / `moved to a rail`.
 
 Classification is fixed: Tessel manages windows at CG
-layer 0 or the floating level 3 with subrole `AXStandardWindow`, `AXDialog`,
-or `AXFloatingWindow`. Layer 3 includes apps' own floating
+layer 0 with subrole `AXStandardWindow`, `AXDialog`, or `AXFloatingWindow`, and
+windows at the floating level 3 with subrole `AXDialog` or `AXFloatingWindow`.
+Layer 3 includes apps' own floating
 utility panels, inspectors and palettes. Every other layer is `ignored` with
 reason `window level <n>`, checked before the subrole. Other subroles are
 `ignored` with that subrole as the reason. That includes `AXSystemDialog` and
 `AXSystemFloatingWindow`, which AppKit reports for a panel that never activates
 its app, such as a dictation tool's recorder or a quick-entry field. Focusing
 one would activate an app that means to stay in the background, so Tessel never
-focuses it, hides it or adds it to the layer. Ignored records have null `workspace`,
+focuses it, hides it or adds it to the layer. An `AXStandardWindow` at layer 3
+is a window its app keeps above all others, such as Chrome's Document
+Picture-in-Picture window, which Google Meet opens while the user presents. It
+is `ignored` with reason `kept above other windows`, whatever its size or
+content. The check follows native fullscreen and precedes minimized, hidden,
+fixed size and progress, and the catalog reads no progress content for such a
+window. Tessel does not float it, because the floating layer hides its windows
+whenever a tile takes focus. macOS sends no notification when an app changes a
+window's level, so Tessel sees such a change at the app's next Accessibility
+event and never polls levels. Ignored records have null `workspace`,
 `rail` and `slot`; their
 appearance or removal changes neither focus history nor layouts. Native
 fullscreen remains detected through `AXFullScreen`, including a transient
 `AXUnknown` fullscreen root. The catalog reads CG levels only for the IDs it
 inspects, alongside their other facts.
 
-A resizable standard window can float with reason `progress window` if it
-is a root with no more than one native tab. The catalog must find an
+A resizable standard window at layer 0 can float with reason `progress window`
+if it is a root with no more than one native tab. The catalog must find an
 `AXProgressIndicator` or `AXBusyIndicator`. The other recognized roles are
 static text, images, buttons, scroll bars, groups and scroll areas. The progress
 scan skips attached sheets and the contents of buttons. A work control or a

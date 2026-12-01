@@ -94,7 +94,9 @@ interpret the resulting port calls.
 
 `WindowSpec` defaults `AXFloatingWindow` panels to CG layer 3 and other windows
 to layer 0, as pinned by `window-levels`. Set `cgLayer` explicitly for an app's
-level override, such as a normal-level panel, or for a system surface.
+level override, such as a normal-level panel, or for a system surface. A
+standard window with `cgLayer: 3` is a window its app keeps above all others,
+such as a browser's picture-in-picture window.
 
 Content tabs flatten their selected page: an empty page contributes no contents
 or child, while a populated page exposes its static-text leaf in both AXContents
