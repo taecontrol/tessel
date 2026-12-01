@@ -1355,9 +1355,10 @@ final class Workspaces {
         let bounce = wall, direction = cardDirection
         wall = nil; cardDirection = nil
         let duration = instant ? 0 : startingMotionDuration
-        // Motion needs Screen Recording; ask once, the first time it would run.
+        // Motion needs Screen Recording; ask once, the first time a change
+        // would animate with it.
         if let stage, !instant, duration == 0, configuration.animation.duration > 0, motionPreferences?.reduceMotion != true,
-           !stage.available, !requestedCapture {
+           !stage.available, !requestedCapture, stageCoversNothing {
             requestedCapture = true
             stage.requestAccess()
         }
