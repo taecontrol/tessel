@@ -10,6 +10,9 @@ struct WindowObservation: Sendable {
     let parent: UInt32?
     var resizable = true
     var replaces: UInt32? = nil
+    /// Ignored because its app keeps it above all others, at the level the
+    /// motion stage uses.
+    var keptAbove = false
 }
 
 enum CatalogChange: Sendable, Equatable { case snapshot, activation, focus, restored }
@@ -699,7 +702,8 @@ private final class AppWindows: @unchecked Sendable {
         }
         let observations = facts.map { fact in
             let record = fact.record(app: name, bundleId: bundleId, hidden: hidden)
-            return WindowObservation(record: record, frame: fact.frame, parent: fact.parent, resizable: fact.resizable, replaces: replacements[fact.id])
+            return WindowObservation(record: record, frame: fact.frame, parent: fact.parent, resizable: fact.resizable, replaces: replacements[fact.id],
+                                     keptAbove: record.state == .ignored && WindowFacts.keptAbove(level: fact.level, subrole: fact.subrole))
         }
         publish(observations, focused == 0 ? nil : focused, frontmost, activationRequest != .resolved, change, activationToken)
         change = .snapshot

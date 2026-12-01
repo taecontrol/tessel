@@ -231,7 +231,9 @@ The commands you can bind are:
 - `toggle float`, the Option+F command
 
 Animations also turn off when you turn on Reduce Motion in macOS. Switching
-or sending to another workspace never animates.
+or sending to another workspace never animates. While a window its app keeps
+above all others is on screen, such as Meet's camera window, the rail moves at
+once instead of animating, so the animation never covers that window.
 
 Settings under `[experiments]` turn on features that are still being tried.
 Each one may be kept and turned on for everyone, or removed. Older versions
